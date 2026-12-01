@@ -134,7 +134,7 @@ export interface RaceMeasurements {
   finishCqw: number;
 }
 
-export interface RaceSample {
+interface RaceSample {
   /** Keyframe offset, 0–1. */
   offset: number;
   /** Absolute x (cqw) at that offset. */
@@ -153,7 +153,7 @@ export interface RacerTrack {
   samples: readonly RaceSample[];
 }
 
-export interface RaceParams {
+interface RaceParams {
   /** Reconciled winner from the actual sampled trajectories. */
   winner: Racer;
   /** Earliest cross time across both racers (ms from race start). */

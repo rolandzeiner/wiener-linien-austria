@@ -75,7 +75,7 @@ export interface HeaderStripCallbacks {
   selectSide: (side: HeaderSideKey) => void;
 }
 
-export interface HeaderStripOptions {
+interface HeaderStripOptions {
   left: RetroHeaderSide | undefined;
   right: RetroHeaderSide | undefined;
   selected: HeaderSideKey;

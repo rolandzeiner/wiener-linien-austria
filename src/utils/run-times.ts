@@ -11,13 +11,13 @@ import type { DepartureAttr } from "../types.js";
 
 /** `"U1|H"` → stop name as the trail prints it → scheduled minutes, which
  *  may carry a decimal. */
-export type RunTimesByLine = Record<string, Record<string, number>>;
+type RunTimesByLine = Record<string, Record<string, number>>;
 
 /** `"U6|H"` → stop name as the trail prints it → when its stop is back (ISO),
  *  or null where no notice says so clearly. The stations the timetable has
  *  the line going through without a call, at least at some hours, or a
  *  notice says are shut for it. */
-export type NoStopByLine = Record<string, Record<string, string | null>>;
+type NoStopByLine = Record<string, Record<string, string | null>>;
 
 /** Which runs of a line call at a station in `no_stop` after all: the
  *  station's own departures, from the same timetable. */
@@ -34,7 +34,7 @@ export interface StationCalls {
 }
 
 /** `"U6|H"` → stop name as the trail prints it → its calls. */
-export type CallingByLine = Record<string, Record<string, StationCalls>>;
+type CallingByLine = Record<string, Record<string, StationCalls>>;
 
 /** The works notice behind a station in `no_stop`, in Wiener Linien's own
  *  words: the headline and the text, HTML as the feed sends it. */
@@ -44,7 +44,7 @@ export interface StationNotice {
 }
 
 /** `"U6|H"` → stop name as the trail prints it → its notice. */
-export type NoticesByLine = Record<string, Record<string, StationNotice>>;
+type NoticesByLine = Record<string, Record<string, StationNotice>>;
 
 /** The `wiener_linien_austria/run_times` answer. */
 export interface RunTimesAnswer {
@@ -258,7 +258,7 @@ export function stopSkip(entry: string | null | undefined, nowMs: number): StopS
 
 /** What a trail shows at one station for one departure: a time, from
  *  `minutes`, or "no stop". */
-export interface StopVerdict {
+interface StopVerdict {
   minutes?: number | undefined;
   skip: StopSkip | null;
 }

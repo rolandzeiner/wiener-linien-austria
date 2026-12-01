@@ -124,12 +124,12 @@ function matchProseFact(piece: string): { label: string; value: string } | null 
   return null;
 }
 
-export interface TrafficBlock {
+interface TrafficBlock {
   kind: "heading" | "para";
   text: string;
 }
 
-export interface TrafficFact {
+interface TrafficFact {
   label: string;
   value: string;
   /** MDI key for the pictogram shown beside the label. */
@@ -189,7 +189,7 @@ export function iconForElevatorReason(reason: string): string {
   return FALLBACK_ICON;
 }
 
-export interface EscalatorNotice {
+interface EscalatorNotice {
   /** Where it runs, without the words the direction already covers:
    *  "vom Bahnsteig an die Oberfläche Ausgang Simmeringer Hauptstraße". */
   where: string;

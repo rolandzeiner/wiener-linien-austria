@@ -10,9 +10,9 @@ import { delayMinutes } from "./time.js";
 import type { DepartureAttr } from "../types.js";
 
 /** Countdown colour state. `""` means "no special state". */
-export type CountdownState = "now" | "late" | "early" | "";
+type CountdownState = "now" | "late" | "early" | "";
 
-export interface RowState {
+interface RowState {
   /** Countdown in minutes, or null when the feed reported no usable one. */
   countdown: number | null;
   /** Signed delay in minutes — positive is late, negative early. */

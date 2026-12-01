@@ -11,7 +11,7 @@ import type { TransferMode } from "./utils/mot.js";
 /** Single entity in `hass.states`. The attributes bag is open-ended —
  *  the integration's coordinator emits the keys these cards read
  *  (`departures`, `traffic_info`, `elevator_info`, `attribution`, …). */
-export interface HassEntity {
+interface HassEntity {
   state: string;
   attributes: Record<string, unknown>;
   last_changed?: string;
@@ -23,7 +23,7 @@ export interface HassEntity {
  *  picker's `getEntitySuggestion` reads `platform` to decide whether an
  *  entity belongs to this integration; the rest of the registry record
  *  is open-ended and untyped here. */
-export interface HassEntityRegistryEntry {
+interface HassEntityRegistryEntry {
   platform?: string;
   [key: string]: unknown;
 }
@@ -76,7 +76,7 @@ declare global {
  *  the entity-first picker by returning a card-config stub (or an array of
  *  them, or `null`) for a given entity. Older HA simply ignores the key,
  *  so it is fully backward-compatible. */
-export interface CustomCardEntry extends Record<string, unknown> {
+interface CustomCardEntry extends Record<string, unknown> {
   getEntitySuggestion?: (
     hass: HomeAssistant,
     entityId: string,
@@ -101,7 +101,7 @@ export interface WindowWithCustomCards extends Window {
 // expandable that quietly nests its values.
 // ---------------------------------------------------------------------------
 
-export interface DeviceSelectorFilter {
+interface DeviceSelectorFilter {
   integration?: string;
   manufacturer?: string;
   model?: string;
@@ -112,7 +112,7 @@ export interface DeviceSelectorFilter {
 // is ORed. Matching is exact, case-sensitive string equality. `device` needs
 // HA 2026.8+ — older frontends ignore the key, so the picker simply narrows
 // less rather than erroring, which is safe under this repo's HA floor.
-export interface EntitySelectorFilter {
+interface EntitySelectorFilter {
   integration?: string;
   domain?: string | string[];
   device_class?: string | string[];
@@ -124,7 +124,7 @@ export interface EntitySelectorFilter {
 // Filters belong under `filter`. The flat `domain` / `integration` /
 // `device_class` keys are deprecated upstream (LegacyEntitySelector) and are
 // dropped without warning when a `filter` key is present, so never mix them.
-export interface EntitySelectorConfig {
+interface EntitySelectorConfig {
   filter?: EntitySelectorFilter | ReadonlyArray<EntitySelectorFilter>;
   multiple?: boolean;
   reorder?: boolean;
@@ -132,7 +132,7 @@ export interface EntitySelectorConfig {
   exclude_entities?: string[];
 }
 
-export type HASelector =
+type HASelector =
   | { entity: EntitySelectorConfig }
   | { boolean: Record<string, never> }
   | { icon: Record<string, never> }
@@ -162,7 +162,7 @@ export type HASelector =
       };
     };
 
-export interface HaFormBaseSchema {
+interface HaFormBaseSchema {
   name: string;
   required?: boolean;
   /** Render the field greyed out and non-interactive. Present on HA core's own
@@ -178,17 +178,17 @@ export interface HaFormBaseSchema {
   disabled?: boolean;
 }
 
-export interface HaFormSelectorSchema extends HaFormBaseSchema {
+interface HaFormSelectorSchema extends HaFormBaseSchema {
   selector: HASelector;
 }
 
-export interface HaFormGridSchema {
+interface HaFormGridSchema {
   type: "grid";
   name: "";
   schema: ReadonlyArray<HaFormSchema>;
 }
 
-export interface HaFormExpandableSchema {
+interface HaFormExpandableSchema {
   type: "expandable";
   name: string;
   title?: string;
@@ -230,7 +230,7 @@ interface HaFormElement extends HTMLElement {
 // (excluding the one this departure runs on) that pass through this
 // stop — sourced from the static trip-pattern index. Stops with no
 // transfers omit the field entirely.
-export interface StopAheadAttr {
+interface StopAheadAttr {
   name: string;
   is_terminus?: boolean;
   lines?: string[];
@@ -379,7 +379,7 @@ export interface WienerLinienAttrs {
 
 export type WalkTimes = Record<string, number>;
 
-export interface ModernStopConfig {
+interface ModernStopConfig {
   entity: string;
   lines?: string[];
   direction?: "H" | "R" | "";
@@ -757,7 +757,7 @@ export interface RouteLegAttr {
   stops?: RouteLegStopAttr[];
 }
 
-export interface RouteLegStopAttr {
+interface RouteLegStopAttr {
   name: string;
   stop_id: string | null;
   time: string | null;

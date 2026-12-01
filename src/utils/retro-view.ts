@@ -16,7 +16,7 @@ import { ROW_CAP } from "./card-vocabulary.js";
 import type { DepartureAttr, WienerLinienAttrs } from "../types.js";
 import { retroDirectionFilter, type NormalisedRetroConfig } from "./config.js";
 
-export interface RetroView {
+interface RetroView {
   /** Departures the panel will paint, already filtered and capped. */
   rows: DepartureAttr[];
   /** Every departure passing the filters, uncapped. With no line

@@ -80,7 +80,7 @@ function normaliseStopEntry(raw: unknown): NormalisedFlapStop | null {
   return normaliseStopFields(entity, r);
 }
 
-export interface NormalisedFlapConfigValidated {
+interface NormalisedFlapConfigValidated {
   // HA's Lovelace editor wrapper re-validates every `config-changed`
   // payload against `type` — preserving the raw value (including any
   // `custom:` prefix) lets yaml-registered installs round-trip cleanly.

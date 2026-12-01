@@ -27,7 +27,7 @@ export function computeHeroGroup(filtered: DepartureAttr[]): DepartureAttr[] {
   return filtered.filter((d) => countdownOf(d) === minCd);
 }
 
-export interface HeroSplit {
+interface HeroSplit {
   heroGroup: DepartureAttr[];
   /** The single departure the hero metric leads with, if any. */
   heroLead: DepartureAttr | undefined;

@@ -65,7 +65,7 @@ export function tripletsAtStop(attrs: WienerLinienAttrs | undefined): Triplet[] 
   return out;
 }
 
-export interface Pair {
+interface Pair {
   line: string;
   direction: string;
   type: string;
@@ -104,7 +104,7 @@ function pairsAtStop(attrs: WienerLinienAttrs | undefined): Pair[] {
  *  active locale; the helper is purely format-level. `full` is shown
  *  when no termini flow yet ("Hinfahrt"); `short` is the compact prefix
  *  used when at least one terminus is known ("H" → "H: Oberlaa"). */
-export interface DirectionPillStrings {
+interface DirectionPillStrings {
   full: string;
   short: string;
 }
@@ -231,7 +231,7 @@ export function collectLinesInSelection(
   return sorted(s);
 }
 
-export interface ModernStopFilter {
+interface ModernStopFilter {
   // Dual form — see the optionality convention in utils/config.ts.
   lines?: string[] | undefined;
   direction?: "H" | "R" | undefined;

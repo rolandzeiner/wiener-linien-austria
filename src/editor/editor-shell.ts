@@ -25,7 +25,7 @@ import type { HaFormSchema, HomeAssistant } from "../types.js";
 
 export type TabKey = "stops" | "display" | "tweaks";
 
-export interface TabDef {
+interface TabDef {
   key: TabKey;
   label: string;
 }
@@ -105,7 +105,7 @@ export function renderPanel(
   `;
 }
 
-export interface SectionOptions {
+interface SectionOptions {
   title: string;
   /** Right-aligned micro-label. Says which card region the section moves. */
   hint?: string;

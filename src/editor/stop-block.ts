@@ -69,7 +69,7 @@ export interface StopBlockCallbacks {
   remove?(entity: string): void;
 }
 
-export interface StopBlockOptions {
+interface StopBlockOptions {
   /** 1-based position, shown in the index pill. */
   index: number;
   /** Total stops — the index pill is suppressed when there is only one, since
@@ -641,7 +641,7 @@ function renderWalkTimes(
   `;
 }
 
-export interface StopsTabOptions extends Omit<StopBlockOptions, "index" | "total"> {
+interface StopsTabOptions extends Omit<StopBlockOptions, "index" | "total"> {
   hass: HomeAssistant | undefined;
   stops: readonly StopView[];
   computeLabel: (field: { name: string }) => string;

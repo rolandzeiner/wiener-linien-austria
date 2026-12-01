@@ -65,8 +65,8 @@ type IconDef =
 /** Narrow-typed key sets so `RETRO_HEADER_ICONS[k]` can produce the
  *  right variant at the call site without runtime narrowing — exit
  *  / exit-access / escalator / elevator are statically known SVG. */
-export type RetroSvgIconKey = "exit" | "exit-access" | "escalator" | "elevator";
-export type RetroTextIconKey = "wc";
+type RetroSvgIconKey = "exit" | "exit-access" | "escalator" | "elevator";
+type RetroTextIconKey = "wc";
 
 export const RETRO_HEADER_ICONS: { [K in RetroSvgIconKey]: Extract<IconDef, { kind: "svg" }> } & {
   [K in RetroTextIconKey]: Extract<IconDef, { kind: "text" }>;
@@ -150,7 +150,7 @@ export const RETRO_HEADER_MDI_EXIT_KEYS = [
   "mdi:stairs",
 ] as const;
 
-export type RetroHeaderMdiExit = (typeof RETRO_HEADER_MDI_EXIT_KEYS)[number];
+type RetroHeaderMdiExit = (typeof RETRO_HEADER_MDI_EXIT_KEYS)[number];
 
 interface MdiExitDef {
   /** Localisation key under `retro.header.*` for the screen-reader
