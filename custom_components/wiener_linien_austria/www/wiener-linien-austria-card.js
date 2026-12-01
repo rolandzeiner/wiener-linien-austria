@@ -2866,7 +2866,7 @@ Fahrtreppe fährt in Auf/Abwärtsrichtung vom Bahnsteig in das Zwischengeschoß.
         ${c?j`<ha-icon class="alert-chevron" icon="mdi:chevron-down" aria-hidden="true"></ha-icon>`:N}
       </div>
     `}_renderEscalatorTitle(e,t){return j`<span>${e}</span>${t?j` <span lang="de" class="outage-where">${t}</span>`:N}`}_renderLiftPath(e){return j`<span lang="de" class="lift-path"
-      >${Xn(e).map((e,t)=>j`${t?j`<span class="lift-path-sep" aria-hidden="true">›</span>`:N}<span>${e}</span>`)}</span
+      >${Xn(e).map((e,t)=>j`${t?j`<span class="lift-path-sep" aria-hidden="true">›</span><wbr />`:N}<span>${e}</span>`)}</span
     >`}_renderOutageDetail(e,t){let n=e.reason||``,r=J(e.time_end,this._lang());return!n&&!r&&!t.length?N:j`<div class="alert-detail">
       <div class="alert-detail-inner">
         ${t.length?j`<div class="alert-desc" lang="de">

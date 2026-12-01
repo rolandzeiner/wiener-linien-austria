@@ -1239,13 +1239,15 @@ export class WienerLinienAustriaCard extends LitElement {
 
   /** The lift feed writes the location as a path through the station;
    *  showing the segments separately makes "which lift is this" answerable
-   *  at a glance. A location with no separator is a single segment. */
+   *  at a glance. A location with no separator is a single segment. The
+   *  segments touch the separator with no space between, so the `<wbr>` is
+   *  the line's only break there; without it a narrow cell splits a word. */
   private _renderLiftPath(location: string): TemplateResult {
     return html`<span lang="de" class="lift-path"
       >${splitLocationPath(location).map(
         (seg, i) =>
           html`${
-            i ? html`<span class="lift-path-sep" aria-hidden="true">›</span>` : nothing
+            i ? html`<span class="lift-path-sep" aria-hidden="true">›</span><wbr />` : nothing
           }<span>${seg}</span>`,
       )}</span
     >`;

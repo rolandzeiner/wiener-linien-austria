@@ -438,6 +438,15 @@ describe("lift and escalator outages", () => {
     expect(icons(el)).toEqual(["mdi:elevator-passenger-off", "mdi:elevator-passenger-off"]);
   });
 
+  it("lets a lift's path wrap after each separator, not inside a word", async () => {
+    const el = await mount(MODERN, outageHass(), CARDS[0]![1]);
+    const seps = [...shadow(el).querySelectorAll(".lift-path-sep")];
+    expect(seps).toHaveLength(2);
+    // The segments sit flush against the separator, so without the <wbr>
+    // the path is one unbreakable run and a narrow cell splits a word.
+    expect(seps.map((sep) => sep.nextSibling?.nodeName)).toEqual(["WBR", "WBR"]);
+  });
+
   it("lists escalators after the lifts, with the direction as icon and label", async () => {
     const el = await mount(MODERN, outageHass(), {
       ...CARDS[0]![1],
