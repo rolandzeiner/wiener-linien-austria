@@ -769,8 +769,10 @@ template:
 
 ## Removal
 
-1. Go to **Settings → Devices & services → Wiener Linien Austria**, open the entry's menu and select **Delete**.
-2. To uninstall, go to **Settings → Marketplace**, open **Wiener Linien Austria**, then ⋮ → **Uninstall**. Restart Home Assistant when a repair asks you to. On Home Assistant older than 2026.11, remove it in HACS. For a manual install, delete `config/custom_components/wiener_linien_austria/`.
+1. Go to **Settings → Devices & services → Wiener Linien Austria** and, on each stop and route entry, select ⋮ → **Delete**. Deleting the last entry also removes the four cards' dashboard resources and the cached timetable data in `.storage` (about 3 MB).
+2. In **Settings → Marketplace**, open **Wiener Linien Austria**, then ⋮ → **Uninstall**. If an entry is still set up, the Marketplace offers **Delete and uninstall**, and a repair asks you to restart.
+
+On Home Assistant older than 2026.11, remove it in HACS instead and restart. For a manual install, delete `config/custom_components/wiener_linien_austria/` and restart. On a YAML dashboard, remove the card resources yourself.
 
 ## Attribution
 
