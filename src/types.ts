@@ -463,10 +463,9 @@ export type RetroDirection = "H" | "R" | "both";
 /** Exit-icon variant for one side of the station header strip.
  *  Either `"none"` (suppresses the icon), one of the two WL-traced
  *  signage glyphs (`"regular"` / `"accessible"`), or an MDI icon
- *  identifier from the curated `RetroHeaderMdiExit` set in
+ *  from the curated `RETRO_HEADER_MDI_EXIT_KEYS` in
  *  utils/retro-station-icons.ts. Kept as a broad template literal
- *  here (`mdi:${string}`) to avoid a circular `types.ts ↔ utils`
- *  type import; the runtime normaliser validates against the
+ *  (`mdi:${string}`); the config normaliser validates against the
  *  curated set. */
 export type RetroHeaderExit = "none" | "regular" | "accessible" | `mdi:${string}`;
 

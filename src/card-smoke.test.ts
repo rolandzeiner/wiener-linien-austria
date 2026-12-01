@@ -442,8 +442,9 @@ describe("lift and escalator outages", () => {
     const el = await mount(MODERN, outageHass(), CARDS[0]![1]);
     const seps = [...shadow(el).querySelectorAll(".lift-path-sep")];
     expect(seps).toHaveLength(2);
-    // The segments sit flush against the separator, so without the <wbr>
-    // the path is one unbreakable run and a narrow cell splits a word.
+    // The separator's gap is margin, not whitespace: without the <wbr>
+    // "Mittelbahnsteig›Ausgang" is one unbreakable run and a narrow cell
+    // splits it mid-word.
     expect(seps.map((sep) => sep.nextSibling?.nodeName)).toEqual(["WBR", "WBR"]);
   });
 

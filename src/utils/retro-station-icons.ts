@@ -170,9 +170,10 @@ export const RETRO_HEADER_MDI_EXITS: Record<RetroHeaderMdiExit, MdiExitDef> = {
   "mdi:stairs": { labelKey: "icon_mdi_stairs" },
 };
 
-/** Runtime guard — narrows a `string` to a `RetroHeaderMdiExit`. The
- *  config normaliser uses this to validate user-supplied values
- *  against the curated set, dropping anything outside the registry. */
+/** Runtime guard: narrows a value to one of the curated MDI exit keys.
+ *  The header renderer (utils/station-header.ts) calls it before
+ *  looking up `RETRO_HEADER_MDI_EXITS`; the config normaliser validates
+ *  through `RETRO_HEADER_MDI_EXIT_KEYS` instead. */
 export function isRetroHeaderMdiExit(v: unknown): v is RetroHeaderMdiExit {
   return typeof v === "string" && v in RETRO_HEADER_MDI_EXITS;
 }
