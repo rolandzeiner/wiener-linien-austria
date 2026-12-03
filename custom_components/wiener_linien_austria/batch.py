@@ -15,8 +15,8 @@ drain the domain cooldown otherwise imposed (see rate_limit.py).
 
 Startup is one request as well. Entries set up while Home Assistant starts
 don't fetch on their own: the group answers all of them with one fetch once
-it has started (`defer_first_fetch`), so the boot no longer waits for a
-request per entry, queued 15 s apart.
+it has started (`defer_first_fetch`), so the boot doesn't wait for a request
+per entry, queued 15 s apart.
 
 The upstream API omits unknown/decommissioned ``stopId``s from an otherwise
 ``messageCode: 1`` response rather than erroring (verified empirically), so a
@@ -235,8 +235,9 @@ class MonitorBatchGroup:
     def first_fetch_pending(self) -> bool:
         """Whether members that joined during startup still wait for a fetch.
 
-        live.py reads it: until that fetch has answered, a route asks for no
-        live times of its own, because the fetch carries its stops.
+        live.py reads it: until that fetch has answered, neither a route nor an
+        on-demand plan asks for live times of its own, because the fetch
+        carries their stops.
         """
         return self._holding or (
             self._startup_task is not None and not self._startup_task.done()

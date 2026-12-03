@@ -1,8 +1,8 @@
 """Entries set up while Home Assistant starts: the first poll runs off the boot path.
 
 Bootstrap sets up every entry of the domain at once and waits for all of
-them. Awaiting each entry's first refresh there queued them 15 s apart
-behind the cooldown and held the boot up for the whole queue. While Home
+them. Awaiting each entry's first refresh there would queue them 15 s apart
+behind the cooldown and hold the boot up for the whole queue. While Home
 Assistant is starting (`not_running` during bootstrap, then `starting`),
 setup returns without a poll: departure boards get one combined fetch once
 it has started, routes plan in the background.

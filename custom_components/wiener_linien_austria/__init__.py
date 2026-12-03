@@ -391,8 +391,8 @@ def _defer_first_refresh(hass: HomeAssistant) -> bool:
 
     Bootstrap sets up every entry of the domain at once and waits for all of
     them. Each first refresh queues for a 15 s cooldown (the domain one for a
-    departure board, the routing one for a route), so awaiting them held the
-    boot up by about 15 s per entry. Deferred, the entities appear at once
+    departure board, the routing one for a route), so awaiting them would hold
+    the boot up by about 15 s per entry. Deferred, the entities appear at once
     and fill in when the first poll lands; a failed one is an ordinary
     failed poll (the entry stays loaded, its sensor unavailable, backoff),
     not a setup retry.
@@ -430,8 +430,9 @@ async def async_setup_entry(
 
     # Bump the counter and boot the timers only past the point where setup
     # can still raise ConfigEntryNotReady (the awaited first refresh above):
-    # HA calls no unload after it, so a retry storm would otherwise pile up
-    # phantom entries and strand timers with no entry to consume them.
+    # HA doesn't call `async_unload_entry` after it, so a retry storm would
+    # otherwise pile up phantom entries and strand timers with no entry to
+    # consume them.
     domain_data = hass.data.setdefault(DOMAIN, {})
     domain_data[ENTRY_COUNT_KEY] = domain_data.get(ENTRY_COUNT_KEY, 0) + 1
     # Boot the domain-wide refresh timers if they're not already running.

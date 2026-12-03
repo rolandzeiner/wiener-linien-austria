@@ -20,8 +20,9 @@ No new recurring request where one can be avoided:
 - **One call of its own, only when needed.** With a batch group running, a
   plan makes its own `/monitor` call only for stops that have no answer at
   all yet (a new route, a changed transfer); the next batch tick takes them
-  over. While Home Assistant starts it makes none: the boards' first fetch,
-  made once it has started, carries the leased stops. Without one (an install with routes but no departure board), a
+  over. Until the boards' startup fetch has answered it makes none: that
+  fetch, made once Home Assistant has started, carries the leased stops.
+  Without a batch group (an install with routes but no departure board), a
   refresh makes the call itself, carrying every leased stop, and any answer
   under `LIVE_REUSE_SECONDS` old serves every caller. Route refreshes take
   the realtime domain cooldown; on-demand plans don't, since someone is
