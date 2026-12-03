@@ -68,8 +68,8 @@
     }
   },
   "modern": {
-    "no_data": "Keine Abfahrten verfügbar",
     "betriebsschluss": "Betriebsschluss",
+    "loading": "Abfahrten werden geladen …",
     "unavailable": "Keine Verbindung zu den Wiener Linien",
     "unavailable_detail": "Du musst nichts tun. Die Abfahrten erscheinen wieder, sobald die Wiener Linien antworten.",
     "stale_feed": "Keine aktuellen Daten",
@@ -291,6 +291,7 @@
     "no_data": "Keine Abfahrten",
     "no_data_wrong_direction": "Keine Abfahrten in dieser Richtung",
     "no_data_wrong_line": "Keine Abfahrten für diese Linie",
+    "loading": "Abfahrten werden geladen …",
     "no_entity": "Keine Haltestelle ausgewählt",
     "race_finished": "Barrierefreiheits-Rennen beendet",
     "race_starting_in": "Rennen startet in {n}",
@@ -307,6 +308,7 @@
     "no_data": "Keine Abfahrten",
     "no_data_wrong_direction": "Keine Abfahrten in dieser Richtung",
     "no_data_wrong_line": "Keine Abfahrten für diese Linie",
+    "loading": "Abfahrten werden geladen …",
     "betriebsschluss": "Betriebsschluss",
     "stale_feed": "Keine aktuellen Daten",
     "unavailable": "Keine Verbindung",
@@ -416,6 +418,7 @@
     "inactive_detail": "Aktualisiert {when}.",
     "no_trips": "Gerade keine Verbindung",
     "no_trips_detail": "Der Routenplaner findet nichts. Die nächste Aktualisierung versucht es erneut.",
+    "loading": "Verbindungen werden geladen …",
     "unavailable": "Routenplaner nicht erreichbar",
     "unavailable_detail": "Verbindungen erscheinen wieder, sobald er antwortet.",
     "entity_missing": "Entität nicht verfügbar: {entity}",

@@ -541,6 +541,29 @@ describe("lost connection", () => {
   });
 });
 
+describe("first poll after a restart", () => {
+  // The sensor exists before its first answer: available, with no
+  // server_time. Neither end of service nor an outage is true yet.
+  function loadingHass(): HomeAssistant {
+    const hass = busyHass();
+    const entity = hass.states[ENTITY]!;
+    hass.states[ENTITY] = {
+      ...entity,
+      state: "unknown",
+      attributes: { ...entity.attributes, departures: [], server_time: null },
+    };
+    return hass;
+  }
+
+  it.each(CARDS)("%s says the departures are loading", async (tag, config) => {
+    const el = await mount(tag, loadingHass(), config);
+    const text = shadow(el).textContent ?? "";
+    expect(text).toContain("Abfahrten werden geladen …");
+    expect(text).not.toContain("Betriebsschluss");
+    expect(text).not.toContain("Keine Verbindung");
+  });
+});
+
 describe("language switch", () => {
   // A profile language switch hands every card a new hass whose states are
   // unchanged; the re-render gates used to skip it and keep the old text.

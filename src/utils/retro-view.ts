@@ -98,9 +98,9 @@ export function retroEmptyStateKey(
     // like "nothing left at this stop" from here, and calling a frozen feed
     // Betriebsschluss is the bug in #103. A stop the API still answers for
     // (server_time present) with nothing left is end-of-service, not an
-    // outage.
+    // outage. Without an answer yet the first poll is still to come.
     if (staleDropped > 0) return "stale_feed";
-    return serverTime ? "betriebsschluss" : "no_data";
+    return serverTime ? "betriebsschluss" : "loading";
   }
   // Diagnose against the picked lines only: another line running at the
   // stop says nothing about why these are missing. Canonicalised the way

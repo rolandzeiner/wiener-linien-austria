@@ -157,7 +157,7 @@ describe("retroEmptyStateKey", () => {
   it.each([
     ["a frozen feed", cfg(), [], "2026-09-29T12:00:00+02:00", 2, "stale_feed"],
     ["a stop with nothing left", cfg(), [], "2026-09-29T12:00:00+02:00", 0, "betriebsschluss"],
-    ["no answer at all", cfg(), [], null, 0, "no_data"],
+    ["no answer yet", cfg(), [], null, 0, "loading"],
     [
       "a picked line that isn't running",
       cfg({ lines: ["U6"], direction: "both" }),

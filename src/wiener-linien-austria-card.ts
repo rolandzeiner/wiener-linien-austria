@@ -1107,7 +1107,8 @@ export class WienerLinienAustriaCard extends LitElement {
    *    the user's first instinct is otherwise that the card is broken.
    *  - end of service — the API answered (server_time present) and the
    *    stop genuinely has nothing left tonight.
-   *  - no data — no successful poll yet.
+   *  - loading — no poll has landed yet: after a restart the first one
+   *    comes once Home Assistant has started.
    */
   private _renderEmptyState(
     entity: string,
@@ -1135,7 +1136,7 @@ export class WienerLinienAustriaCard extends LitElement {
       </div>`;
     }
     return html`<div class="empty" role="status" aria-live="polite">
-      ${this._t(attrs.server_time ? "betriebsschluss" : "no_data")}
+      ${this._t(attrs.server_time ? "betriebsschluss" : "loading")}
     </div>`;
   }
 

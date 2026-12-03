@@ -776,7 +776,19 @@ export class WienerLinienAustriaFlapCard extends LitElement {
         const attrs = (this.hass?.states?.[eid]?.attributes ?? {}) as WienerLinienAttrs;
         return typeof attrs.stale_departures === "number" && attrs.stale_departures > 0;
       });
-      const key = anyDepartures ? "no_data" : anyStale ? "stale_feed" : "betriebsschluss";
+      // No stop has answered yet: the first poll after a restart is still
+      // to come, so neither end of service nor an outage is known.
+      const anyAnswered = eids.some(
+        (eid) =>
+          !!(this.hass?.states?.[eid]?.attributes as WienerLinienAttrs | undefined)?.server_time,
+      );
+      const key = anyDepartures
+        ? "no_data"
+        : anyStale
+          ? "stale_feed"
+          : anyAnswered
+            ? "betriebsschluss"
+            : "loading";
       return html`<div class="flap-empty">${this._t(key)}</div>`;
     }
     // Thin column-header caption above the rows — gives every column
