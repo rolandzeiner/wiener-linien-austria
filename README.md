@@ -587,7 +587,7 @@ Scheduled requests share a 15 s cooldown across all entries, plus a 30 s minimum
 
 Responses arrive gzip-compressed, which does most of the work: a 60-stop `/monitor` response measures 345,872 bytes raw against 20,894 on the wire. Requests send no conditional-GET validators, because the upstream can't answer them. `/monitor`, `/trafficInfoList` and `/newsList` return no `ETag` or `Last-Modified` at all, and the static CSVs return both but ignore them, answering `200` even to `If-None-Match: *`. Every request carries an identifying User-Agent (`HomeAssistant/{ver} wiener_linien_austria/{ver}`), so Wiener Linien can tell this integration's traffic apart and throttle it on its own.
 
-After a Home Assistant restart, departures load right away. The notices (`traffic_info`, `elevator_info` and `escalator_info`) follow within 5 minutes.
+After a Home Assistant restart, the stops and routes don't hold up the start. Departures arrive in one request for all stops once Home Assistant has started, and the cards show *Loading departures …* until then. Routes plan in the background. The notices (`traffic_info`, `elevator_info` and `escalator_info`) follow within 5 minutes.
 
 ### Routes and trip planning
 
@@ -623,7 +623,7 @@ A single failed poll keeps the interval and serves the last successful board. Th
 
 Rate-limit error 316 widens the interval on the first failure instead, since the upstream has already said the polling is too fast. It also raises a repair issue per entry, which clears itself once the API recovers.
 
-After 10 minutes of server errors from Wiener Linien, a repair issue says the fault is on their side, and it clears itself once departures return. The boards then show *Can't reach Wiener Linien* in place of an empty board. Only an entry that has never fetched successfully becomes unavailable.
+After 10 minutes of server errors from Wiener Linien, a repair issue says the fault is on their side, and it clears itself once departures return. The boards then show *Can't reach Wiener Linien* in place of an empty board. A departure sensor becomes unavailable only when every fetch since the restart has failed.
 
 ## Examples
 

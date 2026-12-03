@@ -340,7 +340,7 @@ def _ensure_s_bahn_network(hass: HomeAssistant) -> None:
 
 def _register_in_batch(
     hass: HomeAssistant, coordinator: WienerLinienAustriaCoordinator
-) -> None:
+) -> MonitorBatchGroup:
     """Add a coordinator to the shared batch group for its scan interval.
 
     Groups are keyed by interval seconds so every entry sharing a cadence
@@ -360,6 +360,7 @@ def _register_in_batch(
         group.start()
     group.add_member(coordinator)
     coordinator.attach_batch(group)
+    return group
 
 
 def _deregister_from_batch(
@@ -385,6 +386,26 @@ def _deregister_from_batch(
         registry.pop(seconds, None)
 
 
+def _defer_first_refresh(hass: HomeAssistant) -> bool:
+    """Whether setup leaves the first poll to the background.
+
+    Bootstrap sets up every entry of the domain at once and waits for all of
+    them. Each first refresh queues for a 15 s cooldown (the domain one for a
+    departure board, the routing one for a route), so awaiting them held the
+    boot up by about 15 s per entry. Deferred, the entities appear at once
+    and fill in when the first poll lands; a failed one is an ordinary
+    failed poll (the entry stays loaded, its sensor unavailable, backoff),
+    not a setup retry.
+
+    `not_running` counts as starting: bootstrap sets the entries up before
+    `hass.async_start`. Outside startup (adding an entry, an options-save
+    reload, a setup retry) setup awaits the first refresh: there is no queue
+    to speak of, and its ConfigEntryNotReady tells the user the stop can't
+    be reached right now.
+    """
+    return hass.state is not CoreState.running
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: WienerLinienConfigEntry
 ) -> bool:
@@ -398,17 +419,19 @@ async def async_setup_entry(
     # fires on normal unload AND on a setup that never completes (first-refresh
     # ConfigEntryNotReady, or a later platform-forward failure) — HA runs the
     # registered on_unload callbacks in both cases.
-    _register_in_batch(hass, coordinator)
+    group = _register_in_batch(hass, coordinator)
     entry.async_on_unload(functools.partial(_deregister_from_batch, hass, coordinator))
-    # `_async_setup` is auto-called by `async_config_entry_first_refresh`
-    # (HA core contract) — do NOT invoke it explicitly here.
-    await coordinator.async_config_entry_first_refresh()
+    defer = _defer_first_refresh(hass)
+    if not defer:
+        # Raises ConfigEntryNotReady when the fetch fails. It also runs the
+        # coordinator's `_async_setup` hook; the deferred path runs that
+        # hook through `async_prepare` below.
+        await coordinator.async_config_entry_first_refresh()
 
-    # Reach this line ONLY when first_refresh succeeded. Bumping the
-    # counter and booting the timers AFTER first_refresh keeps the
-    # accounting in sync with reality: a `ConfigEntryNotReady` retry
-    # storm doesn't accumulate phantom entries, and we don't strand
-    # timers without a running entry to consume them.
+    # Bump the counter and boot the timers only past the point where setup
+    # can still raise ConfigEntryNotReady (the awaited first refresh above):
+    # HA calls no unload after it, so a retry storm would otherwise pile up
+    # phantom entries and strand timers with no entry to consume them.
     domain_data = hass.data.setdefault(DOMAIN, {})
     domain_data[ENTRY_COUNT_KEY] = domain_data.get(ENTRY_COUNT_KEY, 0) + 1
     # Boot the domain-wide refresh timers if they're not already running.
@@ -456,6 +479,16 @@ async def async_setup_entry(
     # on both successful unload AND setup-failure paths).
     entry.async_on_unload(coordinator.async_shutdown)
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
+    if defer:
+        # After the platforms, so the first data lands in subscribed sensors.
+        # The group answers every board set up during startup with one fetch
+        # once Home Assistant has started, after their setup hooks. A
+        # background task: bootstrap and `hass.async_start` wait for plain
+        # tasks, and an unload cancels this one instead of waiting for it.
+        prepared = entry.async_create_background_task(
+            hass, coordinator.async_prepare(), f"{DOMAIN}_prepare_{entry.entry_id}"
+        )
+        group.defer_first_fetch(prepared)
     return True
 
 
@@ -471,9 +504,15 @@ async def _async_setup_route_entry(
     boards' batch request where one exists. It still counts as a live
     entry, so the alerts refresh keeps running for a route-only install and
     route legs can be matched against disruptions.
+
+    While Home Assistant starts, the first refresh runs in the background
+    (`_defer_first_refresh`). Routes don't share a request, so each runs its
+    own, queued behind the routing cooldown.
     """
     coordinator = WienerLinienRouteCoordinator(hass, entry)
-    await coordinator.async_config_entry_first_refresh()
+    defer = _defer_first_refresh(hass)
+    if not defer:
+        await coordinator.async_config_entry_first_refresh()
 
     domain_data = hass.data.setdefault(DOMAIN, {})
     domain_data[ENTRY_COUNT_KEY] = domain_data.get(ENTRY_COUNT_KEY, 0) + 1
@@ -498,6 +537,15 @@ async def _async_setup_route_entry(
         raise
     entry.async_on_unload(coordinator.async_shutdown)
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
+    if defer:
+        # After the platforms, as for a board; a background task for the
+        # same reasons. The entity's listener has armed the interval timer
+        # already, and this refresh restarts it.
+        entry.async_create_background_task(
+            hass,
+            coordinator.async_deferred_first_refresh(),
+            f"{DOMAIN}_first_refresh_{entry.entry_id}",
+        )
     return True
 
 

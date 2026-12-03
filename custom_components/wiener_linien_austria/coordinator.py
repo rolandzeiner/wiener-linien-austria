@@ -257,12 +257,12 @@ class WienerLinienAustriaCoordinator(DataUpdateCoordinator[MonitorData]):
 
         Also reads the stored run-time samples (see `_parse_slice`).
 
-        Auto-called by `async_config_entry_first_refresh()` per HA core
-        contract — do NOT invoke from `async_setup_entry`. Failure is
-        non-fatal: coords stay None and the sensor falls back to a
-        text-based Google Maps query instead of lat/lon. The catalogue is
-        usually already in hass storage from the config flow, so this is a
-        memory read, not a network call.
+        `async_config_entry_first_refresh()` calls it (HA core contract);
+        nothing else in core does, so a setup that skips that call runs it
+        through `async_prepare`. Failure is non-fatal: coords stay None and
+        the sensor falls back to a text-based Google Maps query instead of
+        lat/lon. The catalogue is usually already in hass storage from the
+        config flow, so this is a Store read, not a network call.
         """
         # The run-time samples guide which route the trails show; reading
         # them now saves the first polls after a restart from guessing.
@@ -276,6 +276,23 @@ class WienerLinienAustriaCoordinator(DataUpdateCoordinator[MonitorData]):
         if station is not None:
             self._latitude = station.latitude
             self._longitude = station.longitude
+
+    async def async_prepare(self) -> None:
+        """Run the setup hook for an entry set up while Home Assistant starts.
+
+        Setup skips `async_config_entry_first_refresh` then, and the batch
+        group's startup fetch brings the first data instead
+        (`MonitorBatchGroup.defer_first_fetch`). That call is the only one
+        that runs `_async_setup`, so this runs it in its place: without it
+        the coordinates and run times would be missing after every restart.
+        """
+        try:
+            await self._async_setup()
+        except Exception:
+            # The hook already treats a missing catalogue as non-fatal; this
+            # is the same for anything it didn't foresee, and the poll still
+            # runs.
+            _LOGGER.exception("Setting up %s failed", self._entry.title)
 
     # ------------------------------------------------------------------
     # Properties surfaced to diagnostics and the sensor platform
@@ -394,9 +411,10 @@ class WienerLinienAustriaCoordinator(DataUpdateCoordinator[MonitorData]):
         """Fetch via the shared batch group and return this entry's slice.
 
         Only the manual paths reach here: `async_config_entry_first_refresh()`
-        at setup and any explicit `async_request_refresh()`. Steady-state
-        ticks arrive through `batch_apply` instead — the group timer fans one
-        combined response out to every member, bypassing this method.
+        at setup outside startup and any explicit `async_request_refresh()`.
+        Steady-state ticks, and the first data after a restart, arrive
+        through `batch_apply` instead — the group fans one combined response
+        out to every member, bypassing this method.
         """
         # Drop the attrs cache before the fetch, not after — failures also
         # produce a state change (CoordinatorEntity flips to unavailable per

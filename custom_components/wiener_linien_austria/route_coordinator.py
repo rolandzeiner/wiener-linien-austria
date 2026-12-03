@@ -228,6 +228,28 @@ class WienerLinienRouteCoordinator(DataUpdateCoordinator[RouteData]):
             self._on_live_times
         )
 
+    async def async_deferred_first_refresh(self) -> None:
+        """The first refresh of a route set up while Home Assistant starts.
+
+        Setup runs it as a background task instead of awaiting
+        `async_config_entry_first_refresh`, so the routing cooldown queue
+        stays off the boot path. `async_refresh` skips the setup hook that
+        call runs, so this runs it first: without it the route would read
+        its time window in UTC and take no live times. A failure is an
+        ordinary failed refresh (the sensor goes unavailable, the next
+        interval retries), not a setup retry.
+        """
+        try:
+            await self._async_setup()
+        except Exception:
+            # Logged as core logs it on the awaited path; the refresh still runs.
+            _LOGGER.exception(
+                "Setting up route %s → %s failed",
+                self.origin_name,
+                self.destination_name,
+            )
+        await self.async_refresh()
+
     async def async_shutdown(self) -> None:
         """Stop taking live times and take this route's stops off the request."""
         if self._unsub_live is not None:
