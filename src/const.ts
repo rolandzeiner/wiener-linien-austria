@@ -3,10 +3,10 @@
 // compares its own constant with the card_version answer. One that drifts
 // shows the banner, and after a reload the clear-the-cache message, until it
 // is fixed. tests/test_card_version.py pins all four.
-export const CARD_VERSION = "2.6.0";
-export const RETRO_CARD_VERSION = "2.6.0";
-export const FLAP_CARD_VERSION = "2.6.0";
-export const ROUTE_CARD_VERSION = "2.6.0";
+export const CARD_VERSION = "2.7.0";
+export const RETRO_CARD_VERSION = "2.7.0";
+export const FLAP_CARD_VERSION = "2.7.0";
+export const ROUTE_CARD_VERSION = "2.7.0";
 
 /** The integration's domain; the version banner asks `<DOMAIN>/card_version`. */
 export const DOMAIN = "wiener_linien_austria";

@@ -13,6 +13,11 @@ be coalesced reliably. A single group timer fetches for the whole group at
 once — collapsing N requests to one and eliminating the ~N x 15 s serialised
 drain the domain cooldown otherwise imposed (see rate_limit.py).
 
+Startup is one request as well. Entries set up while Home Assistant starts
+don't fetch on their own: the group answers all of them with one fetch once
+it has started (`defer_first_fetch`), so the boot doesn't wait for a request
+per entry, queued 15 s apart.
+
 The upstream API omits unknown/decommissioned ``stopId``s from an otherwise
 ``messageCode: 1`` response rather than erroring (verified empirically), so a
 single stale RBL never fails the batch — the affected member simply parses
@@ -36,10 +41,12 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Final
 
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import (
     ApiConnectionError,
@@ -99,6 +106,13 @@ class MonitorBatchGroup:
         self._fetch_lock = asyncio.Lock()
         self._unsub: CALLBACK_TYPE | None = None
         self._consecutive_failures = 0
+        # The first fetch for members that joined while Home Assistant was
+        # starting (`defer_first_fetch`): held until it has started, then
+        # made once for all of them.
+        self._holding = False
+        self._preparing: set[asyncio.Task[None]] = set()
+        self._startup_unsub: CALLBACK_TYPE | None = None
+        self._startup_task: asyncio.Task[None] | None = None
 
     # ------------------------------------------------------------------
     # Membership
@@ -161,21 +175,96 @@ class MonitorBatchGroup:
         )
 
     def stop(self) -> None:
-        """Cancel the group timer."""
+        """Cancel the group timer, and the startup fetch if it is still due."""
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
+        if self._startup_unsub is not None:
+            self._startup_unsub()
+            self._startup_unsub = None
+        if self._startup_task is not None and not self._startup_task.done():
+            self._startup_task.cancel()
+        self._startup_task = None
+        self._holding = False
+        self._preparing.clear()
 
     def _reschedule(self, interval: timedelta) -> None:
         """Swap the timer to a new cadence (used by backoff)."""
         if interval == self._current_interval:
             return
         self._current_interval = interval
-        if self._unsub is not None:
-            self._unsub()
-            self._unsub = async_track_time_interval(
-                self.hass, self._async_timer_tick, interval
-            )
+        self._restart_timer()
+
+    def _restart_timer(self) -> None:
+        """Start the running timer's interval over from now."""
+        if self._unsub is None:
+            return
+        self._unsub()
+        self._unsub = async_track_time_interval(
+            self.hass, self._async_timer_tick, self._current_interval
+        )
+
+    # ------------------------------------------------------------------
+    # Startup: one fetch for every member that joined while HA started
+    # ------------------------------------------------------------------
+
+    def defer_first_fetch(self, prepared: asyncio.Task[None]) -> None:
+        """Answer a member joining during startup with the group's first fetch.
+
+        Home Assistant sets up every entry of the domain at once and waits for
+        all of them. A first refresh per entry costs one request each, queued
+        15 s apart behind the domain cooldown, and the boot waits for the
+        whole queue. Instead every member that joins while Home Assistant
+        starts is answered by one fetch once it has started
+        (`_async_startup_fetch`). That fetch waits for the members' setup
+        hooks, `prepared` among them, so its answer already has their
+        coordinates and trails. Timer ticks are held until then.
+        """
+        self._holding = True
+        self._preparing.add(prepared)
+        prepared.add_done_callback(self._preparing.discard)
+        if self._startup_unsub is not None or self._startup_task is not None:
+            return
+        unsub = async_at_started(self.hass, self._on_started)
+        # Already started, the callback has run and the startup fetch is
+        # under way; there is no listener left to cancel.
+        if self._startup_task is None:
+            self._startup_unsub = unsub
+
+    @property
+    def first_fetch_pending(self) -> bool:
+        """Whether members that joined during startup still wait for a fetch.
+
+        live.py reads it: until that fetch has answered, neither a route nor an
+        on-demand plan asks for live times of its own, because the fetch
+        carries their stops.
+        """
+        return self._holding or (
+            self._startup_task is not None and not self._startup_task.done()
+        )
+
+    @callback
+    def _on_started(self, _hass: HomeAssistant) -> None:
+        self._startup_unsub = None
+        # A background task, so nothing that waits on Home Assistant's plain
+        # tasks waits for the cooldown and the request.
+        self._startup_task = self.hass.async_create_background_task(
+            self._async_startup_fetch(), name=f"{DOMAIN}_startup_monitor_fetch"
+        )
+
+    async def _async_startup_fetch(self) -> None:
+        """Fetch once for every member that joined while Home Assistant started.
+
+        A failure is an ordinary failed tick: the members' sensors go
+        unavailable and the backoff starts, as on any other tick.
+        """
+        while self._preparing:
+            await asyncio.wait(set(self._preparing))
+        self._holding = False
+        # The timer has run since the first member joined; one due a moment
+        # from now would be a second request straight after this one.
+        self._restart_timer()
+        await self._async_timer_tick(dt_util.utcnow())
 
     async def _async_timer_tick(self, _now: Any) -> None:
         """Fetch once for the whole group and fan the result out to members.
@@ -190,6 +279,10 @@ class MonitorBatchGroup:
         The fan-out loops are guarded per member, not around the loop, so one
         member whose slice fails to parse cannot starve the members after it.
         """
+        if self._holding:
+            # Members that joined during startup wait for one fetch once Home
+            # Assistant has started; this tick would be a request before it.
+            return
         # Snapshot members up front — the fetch awaits, and a concurrent
         # unload could mutate the dict mid-iteration otherwise.
         members = list(self._members.values())

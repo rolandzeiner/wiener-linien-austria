@@ -228,7 +228,7 @@ class WienerLinienStaleBinarySensor(
 
     @property
     def available(self) -> bool:
-        """Mirror the stop sensor's relaxed availability, on purpose.
+        """Relaxed like the stop sensor's availability, on purpose.
 
         Stock `CoordinatorEntity.available` follows `last_update_success`,
         which would take this entity unavailable at precisely the moment

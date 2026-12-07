@@ -20,7 +20,9 @@ No new recurring request where one can be avoided:
 - **One call of its own, only when needed.** With a batch group running, a
   plan makes its own `/monitor` call only for stops that have no answer at
   all yet (a new route, a changed transfer); the next batch tick takes them
-  over. Without one (an install with routes but no departure board), a
+  over. Until the boards' startup fetch has answered it makes none: that
+  fetch, made once Home Assistant has started, carries the leased stops.
+  Without a batch group (an install with routes but no departure board), a
   refresh makes the call itself, carrying every leased stop, and any answer
   under `LIVE_REUSE_SECONDS` old serves every caller. Route refreshes take
   the realtime domain cooldown; on-demand plans don't, since someone is
@@ -655,7 +657,10 @@ class LiveBoard:
         if _batch_running(self._hass):
             # The batch refreshes leased stops; only a stop it has never
             # answered for is worth a request. An old row means the batch is
-            # failing, and another request wouldn't help.
+            # failing, and another request wouldn't help. Before its startup
+            # fetch nothing has been answered, and that fetch carries these.
+            if _batch_first_fetch_pending(self._hass):
+                return set()
             return {rbl for rbl in rbls if rbl not in self._rows}
         return {
             rbl
@@ -763,6 +768,21 @@ def _batch_running(hass: HomeAssistant) -> bool:
     return isinstance(registry, dict) and any(
         group.has_members for group in registry.values()
     )
+
+
+def _batch_first_fetch_pending(hass: HomeAssistant) -> bool:
+    """Whether the group that carries leased stops still owes its startup fetch.
+
+    The fastest group, as in `MonitorBatchGroup.union_rbls`.
+    """
+    registry = hass.data.get(DOMAIN, {}).get(BATCH_REGISTRY_KEY)
+    if not isinstance(registry, dict):
+        return False
+    running = [group for group in registry.values() if group.has_members]
+    if not running:
+        return False
+    fastest = min(running, key=lambda group: group.interval_seconds)
+    return bool(fastest.first_fetch_pending)
 
 
 def _minute(value: datetime) -> datetime:

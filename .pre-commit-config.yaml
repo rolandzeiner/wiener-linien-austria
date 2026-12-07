@@ -1,10 +1,10 @@
 # Run the same lint + type checks as CI before each commit.
 # Install once per clone: `pre-commit install`.
 #
-# The ruff and mypy `rev:` pins below MUST match the `==` pins in
-# `requirements_test.txt`. CI installs those exact versions; a drifting
-# hook rev means the local gate lints with a different ruleset than the
-# one that decides green-on-main. Bump both in the same commit.
+# The ruff `rev:` below MUST match the `==` pin in `requirements_test.txt`.
+# CI installs that exact version; a drifting hook rev means the local gate
+# lints with a different ruleset than the one that decides green-on-main.
+# Bump both in the same commit. mypy needs no rev: its hook runs the venv's.
 #
 # The vendored font licence is third-party text kept verbatim. A
 # `--all-files` run would otherwise reformat it, so it is excluded here
@@ -17,13 +17,21 @@ repos:
       - id: ruff
         args: [--fix]
       - id: ruff-format
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1 # keep in sync with mypy== in requirements_test.txt
+  # mypy runs from the repo's venv, the one CONTRIBUTING sets up, so it checks
+  # against the Home Assistant the tests run on (the one PHACC pins) and with
+  # the mypy the `==` pin installed. A mirrors-mypy hook builds its own env
+  # with the newest Home Assistant instead, and that build can fail inside a
+  # commit: habluetooth 7.2.2 ships only an sdist, and its poetry-core build
+  # breaks on the GIT_DIR that git exports to hooks. Whole package, like the
+  # gate and CI, so a change in one module is checked against its callers.
+  - repo: local
     hooks:
       - id: mypy
-        additional_dependencies: [homeassistant, voluptuous]
-        args: [--strict, --ignore-missing-imports]
+        name: mypy --strict (the venv's)
+        entry: .venv/bin/mypy --strict --ignore-missing-imports custom_components/wiener_linien_austria
+        language: system
         files: ^custom_components/wiener_linien_austria/.*\.py$
+        pass_filenames: false
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:

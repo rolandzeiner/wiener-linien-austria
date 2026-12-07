@@ -344,8 +344,15 @@ class WienerLinienStopSensor(
         We relax it: as long as the coordinator has prior data from any
         past successful fetch, keep serving it. Templates can still
         detect staleness via the `server_time` attribute if they care.
-        If we've never had a successful fetch, the coordinator's
-        `data` is None and we stay unavailable — nothing to show.
+        If we've never had a successful fetch and the last one failed,
+        the coordinator's `data` is None and we stay unavailable — nothing
+        to show.
+
+        Before the first fetch has happened at all (after a restart the
+        batch group makes it once Home Assistant has started) the sensor is
+        available with no state and no `server_time`. The cards read that
+        as loading, where `unavailable` would tell them the connection is
+        down.
 
         ⚠ Trade-off — this DELIBERATELY violates HA's documented
         `available` contract: HA defines `available=False` as "this
@@ -369,7 +376,7 @@ class WienerLinienStopSensor(
         taking the binary_sensor with it. On its own it is a silent
         removal of the availability contract; the pair is the design.
         """
-        return self.coordinator.data is not None
+        return self.coordinator.data is not None or self.coordinator.last_update_success
 
 
 class WienerLinienRouteSensor(
@@ -445,7 +452,10 @@ class WienerLinienRouteSensor(
         return {
             "origin": coordinator.origin_name,
             "destination": coordinator.destination_name,
-            "active": data.active if data is not None else False,
+            # True until the first refresh says otherwise. With `fetched_at`
+            # still None the route card reads it as loading; a bool either
+            # way, since that is how the cards recognise a route sensor.
+            "active": data.active if data is not None else True,
             "active_window": coordinator.active_window,
             "fetched_at": (
                 data.fetched_at.isoformat()

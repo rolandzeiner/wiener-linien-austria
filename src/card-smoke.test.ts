@@ -438,6 +438,16 @@ describe("lift and escalator outages", () => {
     expect(icons(el)).toEqual(["mdi:elevator-passenger-off", "mdi:elevator-passenger-off"]);
   });
 
+  it("lets a lift's path wrap after each separator, not inside a word", async () => {
+    const el = await mount(MODERN, outageHass(), CARDS[0]![1]);
+    const seps = [...shadow(el).querySelectorAll(".lift-path-sep")];
+    expect(seps).toHaveLength(2);
+    // The separator's gap is margin, not whitespace: without the <wbr>
+    // "Mittelbahnsteig›Ausgang" is one unbreakable run and a narrow cell
+    // splits it mid-word.
+    expect(seps.map((sep) => sep.nextSibling?.nodeName)).toEqual(["WBR", "WBR"]);
+  });
+
   it("lists escalators after the lifts, with the direction as icon and label", async () => {
     const el = await mount(MODERN, outageHass(), {
       ...CARDS[0]![1],
@@ -531,6 +541,29 @@ describe("lost connection", () => {
   });
 });
 
+describe("first poll after a restart", () => {
+  // The sensor exists before its first answer: available, with no
+  // server_time. Neither end of service nor an outage is true yet.
+  function loadingHass(): HomeAssistant {
+    const hass = busyHass();
+    const entity = hass.states[ENTITY]!;
+    hass.states[ENTITY] = {
+      ...entity,
+      state: "unknown",
+      attributes: { ...entity.attributes, departures: [], server_time: null },
+    };
+    return hass;
+  }
+
+  it.each(CARDS)("%s says the departures are loading", async (tag, config) => {
+    const el = await mount(tag, loadingHass(), config);
+    const text = shadow(el).textContent ?? "";
+    expect(text).toContain("Abfahrten werden geladen …");
+    expect(text).not.toContain("Betriebsschluss");
+    expect(text).not.toContain("Keine Verbindung");
+  });
+});
+
 describe("language switch", () => {
   // A profile language switch hands every card a new hass whose states are
   // unchanged; the re-render gates used to skip it and keep the old text.
@@ -598,6 +631,50 @@ describe("step-free-only filter", () => {
     });
     expect(lines(el)).toContain("Simmering");
     expect(lines(el)).toContain("Baumgarten");
+  });
+});
+
+describe("step-free marks", () => {
+  // busyHass: the U3 is step-free, the 52 has steps (issue #135).
+  const config = (on: boolean): Record<string, unknown> => ({
+    type: `custom:${MODERN}`,
+    entities: [{ entity: ENTITY }],
+    show_accessibility: on,
+  });
+
+  it("strikes through the wheelchair on a vehicle with steps", async () => {
+    const el = await mount(MODERN, busyHass(), config(true));
+    const root = shadow(el);
+    // The U3 leads, so it is the hero; the 52 is the first list row.
+    expect(root.querySelector(".hero-a11y")).not.toBeNull();
+    const no = root.querySelector<HTMLElement>(".row-flags .a11y-no");
+    expect(no?.getAttribute("aria-label")).toBe("Nicht barrierefrei");
+    expect(no?.querySelector("ha-icon")?.getAttribute("icon")).toBe("mdi:wheelchair-accessibility");
+  });
+
+  it("marks neither way when the toggle is off", async () => {
+    const el = await mount(MODERN, busyHass(), config(false));
+    const root = shadow(el);
+    expect(root.querySelector(".hero-a11y, .hero-a11y-no, .a11y, .a11y-no")).toBeNull();
+  });
+
+  it("marks neither way when Wiener Linien don't say", async () => {
+    const hass = busyHass();
+    for (const d of hass.states[ENTITY]!.attributes.departures as Array<Record<string, unknown>>)
+      d.barrier_free = null;
+    const el = await mount(MODERN, hass, config(true));
+    const root = shadow(el);
+    expect(root.querySelector(".hero-a11y, .hero-a11y-no, .a11y, .a11y-no")).toBeNull();
+  });
+
+  it("puts the outlined badge on a hero vehicle with steps", async () => {
+    const hass = busyHass();
+    const deps = hass.states[ENTITY]!.attributes.departures as Array<Record<string, unknown>>;
+    deps[0]!.barrier_free = false;
+    const el = await mount(MODERN, hass, config(true));
+    const badge = shadow(el).querySelector(".hero-a11y-no");
+    expect(badge?.getAttribute("title")).toBe("Nicht barrierefrei");
+    expect(shadow(el).querySelector(".hero-a11y")).toBeNull();
   });
 });
 

@@ -98,6 +98,12 @@ describe("deriveRowState — flag strip", () => {
     expect(deriveRowState(dep({ cooling: true }), ALL_ON).hasFlags).toBe(true);
   });
 
+  it("shows for a vehicle with steps, but not when nobody says", () => {
+    expect(deriveRowState(dep({ barrier_free: false }), ALL_OFF).hasFlags).toBe(false);
+    expect(deriveRowState(dep({ barrier_free: false }), ALL_ON).hasFlags).toBe(true);
+    expect(deriveRowState(dep({ barrier_free: null }), ALL_ON).hasFlags).toBe(false);
+  });
+
   it("stays hidden when nothing is flagged", () => {
     expect(deriveRowState(dep(), ALL_ON).hasFlags).toBe(false);
   });

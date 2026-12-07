@@ -222,7 +222,7 @@ export function delayedClock(
  *  anyone needs, and the next exact times would only add reading. */
 const FREQUENT_HEADWAY_MINUTES = 5;
 
-export type RideFrequency = { every: number } | { upcoming: string[] } | null;
+type RideFrequency = { every: number } | { upcoming: string[] } | null;
 
 /** What the card says about how often a ride's line runs: the headway for a
  *  frequent line, otherwise the next departures, otherwise the headway if
@@ -660,7 +660,7 @@ export function adhocRetryDelay(
 
 const ADHOC_STORAGE_KEY = "wiener-linien-austria-route-adhoc";
 
-export interface AdhocSelection {
+interface AdhocSelection {
   from: string;
   to: string;
 }

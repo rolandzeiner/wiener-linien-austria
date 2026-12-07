@@ -65,7 +65,7 @@ export function tripletsAtStop(attrs: WienerLinienAttrs | undefined): Triplet[] 
   return out;
 }
 
-export interface Pair {
+interface Pair {
   line: string;
   direction: string;
   type: string;
@@ -75,8 +75,9 @@ export interface Pair {
   termini: string[];
 }
 
-// Every distinct (line, direction) pair visible at a stop. Used by both
-// editors to render one walk-time row per pair regardless of how many
+// Every distinct (line, direction) pair visible at a stop. Used through
+// `walkTimePairs` by the editors' shared stop block to render one
+// walk-time row per pair regardless of how many
 // termini the API currently exposes. The first-seen `type` is captured
 // for icon rendering; `termini` accumulates every towards label seen.
 function pairsAtStop(attrs: WienerLinienAttrs | undefined): Pair[] {
@@ -104,7 +105,7 @@ function pairsAtStop(attrs: WienerLinienAttrs | undefined): Pair[] {
  *  active locale; the helper is purely format-level. `full` is shown
  *  when no termini flow yet ("Hinfahrt"); `short` is the compact prefix
  *  used when at least one terminus is known ("H" → "H: Oberlaa"). */
-export interface DirectionPillStrings {
+interface DirectionPillStrings {
   full: string;
   short: string;
 }
@@ -113,8 +114,9 @@ export interface DirectionPillStrings {
  *  "Hinfahrt" label. Caps at 3 termini, joined by " / ", with a
  *  trailing "+N" overflow for hub stops with many lines. Sorting is
  *  the caller's responsibility — the editors pass an already-sorted
- *  list. Shared between the modern and retro editors so the rule
- *  doesn't drift when one side adjusts the cap or the separator. */
+ *  list. The editors' shared stop block (editor/stop-block.ts) calls
+ *  it for every editor, so the cap and the separator live in one
+ *  place. */
 export function formatDirectionPillLabel(
   termini: ReadonlyArray<string>,
   strings: DirectionPillStrings,
@@ -231,7 +233,7 @@ export function collectLinesInSelection(
   return sorted(s);
 }
 
-export interface ModernStopFilter {
+interface ModernStopFilter {
   // Dual form — see the optionality convention in utils/config.ts.
   lines?: string[] | undefined;
   direction?: "H" | "R" | undefined;

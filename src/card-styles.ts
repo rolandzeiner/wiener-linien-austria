@@ -117,6 +117,9 @@ export const cardStyles = css`
        matched pair rather than as contrasting colours. WCAG 1.4.1 is
        satisfied by the glyph shapes, not by the fills. */
     --wl-cooling: #3276AE;
+    /* The ground under the not-step-free strike: the card's own surface,
+       which the rows sit on and the hero badge paints itself. */
+    --wl-strike-ground: var(--ha-card-background, var(--card-background-color, #fff));
 
     /* Spacing / radius / sizing — layered over the HA Design System
        so the card moves with HA when tokens evolve. Values match
@@ -725,6 +728,7 @@ export const cardStyles = css`
      lozenge, not the circle it reads as at a glance. A fixed 24px box
      keeps both badges identical whatever glyph sits inside. */
   .hero-a11y,
+  .hero-a11y-no,
   .hero-cooling {
     display: inline-flex;
     align-items: center;
@@ -745,12 +749,25 @@ export const cardStyles = css`
   .hero-cooling {
     background: var(--wl-cooling);
   }
+  /* A vehicle with steps. Outlined in the warning text colour on the
+     card's own surface: a blue disc says step-free at a glance, so this
+     one must not be blue at all. The solid surface, not the hero's
+     tint, is what lets the strike's gap below match its ground. */
+  .hero-a11y-no {
+    position: relative;
+    box-sizing: border-box;
+    border: 1.5px solid currentColor;
+    background: var(--wl-strike-ground);
+    color: var(--wl-warning-text);
+    forced-color-adjust: auto;
+  }
   /* ha-icon is inline-level by default, so the ha-svg-icon inside it sits
      on a text baseline and reserves descender space underneath. Inside a
      24px circle that lifts the glyph a couple of pixels above true centre
      — visible on a shape this small. Making ha-icon a flex box of exactly
      the glyph's size removes the line box, and with it the offset. */
   .hero-a11y ha-icon,
+  .hero-a11y-no ha-icon,
   .hero-cooling ha-icon {
     --mdc-icon-size: 16px;
     display: flex;
@@ -1691,6 +1708,29 @@ export const cardStyles = css`
   }
   .row-flags .disturbance {
     color: var(--wl-warning);
+  }
+  .row-flags .a11y-no {
+    position: relative;
+    display: inline-flex;
+    color: var(--wl-warning-text);
+  }
+  /* MDI has no wheelchair-off glyph, so the strike is drawn: one bar
+     corner to corner over the wheelchair. It runs close to the figure's
+     own arm, so like the -off icons it cuts a gap into the glyph (the
+     ring in the ground colour); without one it merges into the arm. */
+  .row-flags .a11y-no::after,
+  .hero-a11y-no::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2px;
+    height: 18px;
+    margin: -9px 0 0 -1px;
+    border-radius: 1px;
+    background: currentColor;
+    box-shadow: 0 0 0 1px var(--wl-strike-ground);
+    transform: rotate(-45deg);
   }
   .countdown {
     font-family: "WL Sans", var(--ha-font-family-body, system-ui), sans-serif;

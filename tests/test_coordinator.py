@@ -178,6 +178,50 @@ def test_parse_monitor_body_reads_cooling_from_the_vehicle(vehicle, expected) ->
     assert result.departures[0].cooling is expected
 
 
+def _step_free_body(line_flag: bool | None, vehicle: dict | None) -> dict:
+    """The cooling body as a line 26 tram, with the line's `barrierFree` set."""
+    body = _cooling_body(vehicle)
+    line = body["data"]["monitors"][0]["lines"][0]
+    line.update(name="26", type="ptTram", towards="Hausfeldstraße U")
+    if line_flag is not None:
+        line["barrierFree"] = line_flag
+    return body
+
+
+@pytest.mark.parametrize(
+    ("line_flag", "vehicle", "expected"),
+    [
+        (True, {"barrierFree": False}, False),
+        (False, {"barrierFree": True}, True),
+        (True, {"cooling": True}, True),
+        (False, None, False),
+        (None, None, None),
+        (True, {"barrierFree": "yes"}, None),
+    ],
+    ids=[
+        "high-floor-on-step-free-line",
+        "low-floor-on-mixed-line",
+        "vehicle-silent",
+        "no-vehicle-block",
+        "nobody-says",
+        "not-a-bool",
+    ],
+)
+def test_parse_monitor_body_reads_step_free_from_the_vehicle(
+    line_flag, vehicle, expected
+) -> None:
+    """The vehicle's `barrierFree` beats the line's (issue #135).
+
+    On lines 25 and 26 the line flag stays put while E2s and Flexitys
+    alternate, so only the vehicle tells a high-floor tram apart. Where
+    nothing says, the row carries None rather than a guessed False.
+    """
+    result = _parse_monitor_body(_step_free_body(line_flag, vehicle), None, None)
+
+    assert len(result.departures) == 1
+    assert result.departures[0].barrier_free is expected
+
+
 def test_departure_to_dict_carries_cooling() -> None:
     """The attribute payload exposes `cooling` so the card can read it."""
     result = _parse_monitor_body(_cooling_body({"cooling": True}), None, None)

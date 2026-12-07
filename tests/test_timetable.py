@@ -435,6 +435,7 @@ def test_timetable_departures_rows() -> None:
     assert row.timetable is True
     assert row.realtime is False
     assert row.time_real is None
+    assert row.barrier_free is None
     assert row.platform == "3"
     assert row.time_planned == (FIRST_TRAIN + timedelta(seconds=30)).isoformat()
     assert row.to_dict()["timetable"] is True

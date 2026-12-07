@@ -763,6 +763,15 @@ describe("rendering", () => {
     expect(root(never).querySelector(".updated")).toBeNull();
   });
 
+  it("says the connections are loading until the first refresh after a restart", async () => {
+    const el = await mount(hass("unknown", { ...ACTIVE, fetched_at: null, trips: [] }), {
+      entity: ENTITY,
+    });
+    const t = text(el);
+    expect(t).toContain("Verbindungen werden geladen …");
+    expect(t).not.toContain("Keine Verbindung");
+  });
+
   it("puts the update time on the heading's line, not under the credit", async () => {
     const el = await mount(hass("x", ACTIVE), { entity: ENTITY });
     const header = root(el).querySelector(".header");

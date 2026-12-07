@@ -1,3 +1,6 @@
+// Canonical copy: ~/.claude/skills/ha-lovelace-card/assets/src/strip-css-comments.test.ts.
+// Ships byte for byte with scripts/strip-css-comments.mjs; never edit it in a repo.
+//
 // The production-build plugin that drops comments and indentation from Lit
 // `css` templates. A wrong cut here breaks every card at load, and only in
 // the shipped bundle: `vp test` and `npm run dev` run without the plugin.

@@ -1107,7 +1107,8 @@ export class WienerLinienAustriaCard extends LitElement {
    *    the user's first instinct is otherwise that the card is broken.
    *  - end of service — the API answered (server_time present) and the
    *    stop genuinely has nothing left tonight.
-   *  - no data — no successful poll yet.
+   *  - loading — no poll has landed yet: after a restart the first one
+   *    comes once Home Assistant has started.
    */
   private _renderEmptyState(
     entity: string,
@@ -1135,7 +1136,7 @@ export class WienerLinienAustriaCard extends LitElement {
       </div>`;
     }
     return html`<div class="empty" role="status" aria-live="polite">
-      ${this._t(attrs.server_time ? "betriebsschluss" : "no_data")}
+      ${this._t(attrs.server_time ? "betriebsschluss" : "loading")}
     </div>`;
   }
 
@@ -1239,13 +1240,16 @@ export class WienerLinienAustriaCard extends LitElement {
 
   /** The lift feed writes the location as a path through the station;
    *  showing the segments separately makes "which lift is this" answerable
-   *  at a glance. A location with no separator is a single segment. */
+   *  at a glance. A location with no separator is a single segment. The
+   *  separator's gap is CSS margin, not whitespace, so the `<wbr>` after it
+   *  is the only place the line can break there; without it a narrow cell
+   *  splits one of the words either side. */
   private _renderLiftPath(location: string): TemplateResult {
     return html`<span lang="de" class="lift-path"
       >${splitLocationPath(location).map(
         (seg, i) =>
           html`${
-            i ? html`<span class="lift-path-sep" aria-hidden="true">›</span>` : nothing
+            i ? html`<span class="lift-path-sep" aria-hidden="true">›</span><wbr />` : nothing
           }<span>${seg}</span>`,
       )}</span
     >`;
@@ -1795,9 +1799,15 @@ export class WienerLinienAustriaCard extends LitElement {
           : nothing
       }
       ${
-        d.barrier_free && cfg.show_accessibility
+        cfg.show_accessibility && d.barrier_free === true
           ? flag("hero-a11y", this._t("barrier_free_title"), "mdi:wheelchair-accessibility")
-          : nothing
+          : cfg.show_accessibility && d.barrier_free === false
+            ? flag(
+                "hero-a11y-no",
+                this._t("not_barrier_free_title"),
+                "mdi:wheelchair-accessibility",
+              )
+            : nothing
       }
       ${
         d.cooling && cfg.show_cooling
@@ -2039,7 +2049,7 @@ export class WienerLinienAustriaCard extends LitElement {
                         : nothing
                     }
                     ${
-                      showA11y && d.barrier_free
+                      showA11y && d.barrier_free === true
                         ? html`<ha-icon
                           class="a11y"
                           icon="mdi:wheelchair-accessibility"
@@ -2047,7 +2057,16 @@ export class WienerLinienAustriaCard extends LitElement {
                           aria-label=${this._t("barrier_free_title")}
                           title=${this._t("barrier_free_title")}
                         ></ha-icon>`
-                        : nothing
+                        : showA11y && d.barrier_free === false
+                          ? html`<span
+                            class="a11y-no"
+                            role="img"
+                            aria-label=${this._t("not_barrier_free_title")}
+                            title=${this._t("not_barrier_free_title")}
+                          >
+                            <ha-icon icon="mdi:wheelchair-accessibility" aria-hidden="true"></ha-icon>
+                          </span>`
+                          : nothing
                     }
                     ${
                       showCooling && d.cooling

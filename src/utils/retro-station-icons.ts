@@ -65,8 +65,8 @@ type IconDef =
 /** Narrow-typed key sets so `RETRO_HEADER_ICONS[k]` can produce the
  *  right variant at the call site without runtime narrowing — exit
  *  / exit-access / escalator / elevator are statically known SVG. */
-export type RetroSvgIconKey = "exit" | "exit-access" | "escalator" | "elevator";
-export type RetroTextIconKey = "wc";
+type RetroSvgIconKey = "exit" | "exit-access" | "escalator" | "elevator";
+type RetroTextIconKey = "wc";
 
 export const RETRO_HEADER_ICONS: { [K in RetroSvgIconKey]: Extract<IconDef, { kind: "svg" }> } & {
   [K in RetroTextIconKey]: Extract<IconDef, { kind: "text" }>;
@@ -150,7 +150,7 @@ export const RETRO_HEADER_MDI_EXIT_KEYS = [
   "mdi:stairs",
 ] as const;
 
-export type RetroHeaderMdiExit = (typeof RETRO_HEADER_MDI_EXIT_KEYS)[number];
+type RetroHeaderMdiExit = (typeof RETRO_HEADER_MDI_EXIT_KEYS)[number];
 
 interface MdiExitDef {
   /** Localisation key under `retro.header.*` for the screen-reader
@@ -170,9 +170,10 @@ export const RETRO_HEADER_MDI_EXITS: Record<RetroHeaderMdiExit, MdiExitDef> = {
   "mdi:stairs": { labelKey: "icon_mdi_stairs" },
 };
 
-/** Runtime guard — narrows a `string` to a `RetroHeaderMdiExit`. The
- *  config normaliser uses this to validate user-supplied values
- *  against the curated set, dropping anything outside the registry. */
+/** Runtime guard: narrows a value to one of the curated MDI exit keys.
+ *  The header renderer (utils/station-header.ts) calls it before
+ *  looking up `RETRO_HEADER_MDI_EXITS`; the config normaliser validates
+ *  through `RETRO_HEADER_MDI_EXIT_KEYS` instead. */
 export function isRetroHeaderMdiExit(v: unknown): v is RetroHeaderMdiExit {
   return typeof v === "string" && v in RETRO_HEADER_MDI_EXITS;
 }

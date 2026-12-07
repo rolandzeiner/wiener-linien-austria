@@ -190,7 +190,9 @@ Each entry in `departures` has:
 - The timing: `countdown`, `time_planned` and `time_real` as ISO strings, and `realtime`.
 - The vehicle and stop: `barrier_free`, `traffic_jam`, `platform` and `cooling`.
 
-An S-Bahn departure has `type` `ptTrainS` and `timetable: true`. Its `countdown` runs off `time_planned`, `time_real` is `null`, and it leaves the list once its planned time has passed. Live departures have no `timetable` field.
+`barrier_free` is the vehicle's own: on lines with a mixed fleet, such as trams 25 and 26, it tells a low-floor tram from a high-floor one. It is `null` where Wiener Linien don't say, as on S-Bahn departures.
+
+An S-Bahn departure has `type` `ptTrainS` and `timetable: true`. Its `countdown` runs off `time_planned`, `time_real` and `barrier_free` are `null`, and it leaves the list once its planned time has passed. Live departures have no `timetable` field.
 
 When the timetable has a matching trip, `stops_ahead` lists the stops down to the terminus as `{name, is_terminus?, lines?}`. `lines` holds the other lines at each stop, S-Bahn included, which the card shows as transfer chips.
 
@@ -360,6 +362,7 @@ The everyday departure board. In the card picker it's **Wiener Linien Austria**.
 - Several stops, stacked or in tabs, with up to 20 departures each and the next one shown large.
 - Select a departure to see its stops down to the terminus, with transfer chips and, if you turn them on, estimated arrival times and "Kein Halt" at a station the train goes through. Where Wiener Linien's works notice says why, "Kein Halt" has an ⓘ: tap it to read the notice under the station.
 - A walking time per line hides departures you can't reach.
+- A wheelchair marks each step-free vehicle, struck through on a vehicle with steps.
 - A QR button encodes the stop's position for your phone.
 - Disruption and lift notices fold out above the board.
 
@@ -395,7 +398,7 @@ entities:
 | `show_type_icon` | `false` | Shows the vehicle-type icon. |
 | `show_delay` | `true` | Shows delays. |
 | `show_delay_colors` | `true` | Colours the countdown red when late and green when early. Needs `show_delay`. |
-| `show_accessibility` | `false` | Shows the step-free icon. |
+| `show_accessibility` | `false` | Shows whether each vehicle is step-free: a wheelchair, struck through on a vehicle with steps. |
 | `accessibility_only` | `false` | Shows only step-free departures. Needs `show_accessibility`. |
 | `show_cooling` | `false` | Shows a snowflake for air-conditioned vehicles. |
 | `show_traffic_info` | `true` | Shows disruption alerts. |
@@ -587,11 +590,11 @@ Scheduled requests share a 15 s cooldown across all entries, plus a 30 s minimum
 
 Responses arrive gzip-compressed, which does most of the work: a 60-stop `/monitor` response measures 345,872 bytes raw against 20,894 on the wire. Requests send no conditional-GET validators, because the upstream can't answer them. `/monitor`, `/trafficInfoList` and `/newsList` return no `ETag` or `Last-Modified` at all, and the static CSVs return both but ignore them, answering `200` even to `If-None-Match: *`. Every request carries an identifying User-Agent (`HomeAssistant/{ver} wiener_linien_austria/{ver}`), so Wiener Linien can tell this integration's traffic apart and throttle it on its own.
 
-After a Home Assistant restart, departures load right away. The notices (`traffic_info`, `elevator_info` and `escalator_info`) follow within 5 minutes.
+After a Home Assistant restart, the stops don't hold up the start. Departures arrive in one request for all stops once Home Assistant has started, and the cards show *Loading departures …* until then. The notices (`traffic_info`, `elevator_info` and `escalator_info`) follow within 5 minutes.
 
 ### Routes and trip planning
 
-The trip planner is a separate Wiener Linien service, so route refreshes take their own 15 s cooldown slot and never delay a departure poll. A route also refreshes right after its best connection leaves, so the list moves on without a faster interval. That moment follows the live times: while a late vehicle is still ahead, the refresh waits for it instead of asking for the same plan twice. Like departures, it backs off from the second failure in a row, up to 30 minutes.
+The trip planner is a separate Wiener Linien service, so route refreshes take their own 15 s cooldown slot and never delay a departure poll. A route also refreshes right after its best connection leaves, so the list moves on without a faster interval. That moment follows the live times: while a late vehicle is still ahead, the refresh waits for it instead of asking for the same plan twice. Like departures, it backs off from the second failure in a row, up to 30 minutes. After a Home Assistant restart, routes plan in the background without holding up the start, and the route card shows *Loading connections …* until the first plan arrives.
 
 Live times on routes cost no extra polling. A route, or a plan on the card, adds its boarding stops to the departure boards' combined `/monitor` request, so live times follow the boards' interval without asking the trip planner again. A new plan makes one request of its own only when its stops have no answer yet. Without any departure board, a route refresh makes that request itself, in the 15 s cooldown slot, and one answer serves every route for a minute. If it fails, the plan stays on the timetable.
 
@@ -623,7 +626,7 @@ A single failed poll keeps the interval and serves the last successful board. Th
 
 Rate-limit error 316 widens the interval on the first failure instead, since the upstream has already said the polling is too fast. It also raises a repair issue per entry, which clears itself once the API recovers.
 
-After 10 minutes of server errors from Wiener Linien, a repair issue says the fault is on their side, and it clears itself once departures return. The boards then show *Can't reach Wiener Linien* in place of an empty board. Only an entry that has never fetched successfully becomes unavailable.
+After 10 minutes of server errors from Wiener Linien, a repair issue says the fault is on their side, and it clears itself once departures return. The boards then show *Can't reach Wiener Linien* in place of an empty board. A departure sensor becomes unavailable only when every fetch since the restart has failed.
 
 ## Examples
 
@@ -769,8 +772,10 @@ template:
 
 ## Removal
 
-1. Go to **Settings → Devices & services → Wiener Linien Austria**, open the entry's menu and select **Delete**.
-2. To uninstall, go to **Settings → Marketplace**, open **Wiener Linien Austria**, then ⋮ → **Uninstall**. Restart Home Assistant when a repair asks you to. On Home Assistant older than 2026.11, remove it in HACS. For a manual install, delete `config/custom_components/wiener_linien_austria/`.
+1. Go to **Settings → Devices & services → Wiener Linien Austria** and, on each stop and route entry, select ⋮ → **Delete**. Deleting the last entry also removes the four cards' dashboard resources and the cached timetable data in `.storage` (about 3 MB).
+2. In **Settings → Marketplace**, open **Wiener Linien Austria**, then ⋮ → **Uninstall**. If an entry is still set up, the Marketplace offers **Delete and uninstall**, and a repair asks you to restart.
+
+On Home Assistant older than 2026.11, remove it in HACS instead and restart. For a manual install, delete `config/custom_components/wiener_linien_austria/` and restart. On a YAML dashboard, remove the card resources yourself.
 
 ## Attribution
 

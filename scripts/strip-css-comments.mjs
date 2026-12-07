@@ -1,47 +1,54 @@
-// Bundler transform (Rollup plugin API, run as a Vite plugin): drop authoring
-// whitespace and comments from Lit `css`
-// templates before they reach the bundle.
+// Drops comments and indentation from Lit `css` templates in production
+// builds, revision 1.
 //
-// Why this is needed at all: a minifier minifies JavaScript, and the contents
-// of a tagged template literal are not JavaScript — they are string data. So every
-// explanatory CSS comment and every level of indentation in card-styles.ts and
-// the editor sheets shipped verbatim to every user. Measured before this
-// plugin existed: 38 KB of block comments inside a 216 KB modern bundle, 17.8%
-// of the file, and that is before counting indentation.
+// Canonical copy: ~/.claude/skills/ha-lovelace-card/assets/scripts/strip-css-comments.mjs.
+// Every card repo carries it byte for byte as scripts/strip-css-comments.mjs,
+// with scripts/strip-css-comments.d.mts and src/strip-css-comments.test.ts,
+// and Spanish Breakfast's css-strip-check.py compares all three with the
+// canonical set. Never edit the copy in a repo; a change goes into the
+// canonical copy with the next revision number.
 //
-// The `comments: { legal: true }` output option is unrelated — it governs JS
+// Why: a minifier minifies JavaScript, and the contents of a tagged template
+// literal are string data, not JavaScript. Without this plugin every CSS
+// comment and every level of indentation ships verbatim to every user:
+// 38 KB of a 216 KB bundle in wiener-linien, 24 KB of 122 KB in linz-linien.
+// The `comments: { legal: true }` output option is unrelated; it governs JS
 // comments, and its job is keeping the build banner.
+//
+// Wiring, in vite.config.ts (production builds only: off under
+// `npm run dev`, where readable output and sourcemaps matter more, and under
+// `vp test`, which runs the suites against the source as written):
+//
+//   import stripCssComments from "./scripts/strip-css-comments.mjs";
+//
+//   export default defineConfig(({ command, mode }) => {
+//     const dev = mode === "development";
+//     return {
+//       plugins: [command === "build" && !dev && stripCssComments()].filter(Boolean),
+//
+// .gitignore must not hide the plugin or its types: a `scripts/` line can't
+// be undone by a later `!` line, so ignore `scripts/*` and re-include both
+// files by name.
 //
 // Scope and safety
 // ----------------
 // * Only files under src/ are touched, and only `css` templates inside them.
 //   `html` templates are left alone: their comments are HTML comments, and
 //   their bodies carry `${}` interpolations this scanner does not model.
-// * A template body containing `${` is skipped outright. There are none today;
-//   if one is added later the plugin backs off rather than corrupting it.
+// * A template body containing `${` is skipped outright, so the plugin backs
+//   off rather than corrupting one.
 // * A stray backtick inside a css template terminates the literal early and
 //   silently breaks the card at load. `vp check`'s type-check already fails
 //   on that, locally and in CI, so scanning to the first unescaped backtick
 //   is sound.
-// * Whitespace is only ever collapsed at line boundaries — each line is
+// * Whitespace is only ever collapsed at line boundaries: each line is
 //   trimmed, empty lines are dropped, and the rest are rejoined with a
 //   newline. Nothing inside a line moves, so multi-line values keep the token
 //   separation CSS requires, and CSS strings cannot span lines.
-//
-// This plugin must run AFTER the transpiler. The rule outlived the plugin that
-// motivated it: @rollup/plugin-typescript emitted from a TS program that read
-// the file off disk rather than from the bundler's transform chain, so anything
-// done upstream of it was silently discarded. swc, and now Vite's built-in
-// transpile, are well-behaved — but ordering still matters, because they reprint
-// the source, so running before them means re-expanded templates downstream.
-// A plugin without `enforce` runs after Vite's transpile. Note the pattern
-// below tolerates whitespace before the backtick, because an emitter may
-// reprint the tag as `css \`` with a space; the current one emits it without
-// one. Both forms match.
-//
-// Production builds only (see vite.config.ts): off during `npm run dev`, where
-// readable output and working sourcemaps are worth more than bytes, and under
-// `vp test`.
+// * It runs after Vite's transpile, as a plugin without `enforce` does. The
+//   transpiler reprints the source, so running before it would leave the
+//   templates re-expanded downstream. The pattern tolerates whitespace
+//   before the backtick, in case an emitter reprints the tag as `css \``.
 
 const CSS_TEMPLATE = /\bcss\s*`/g;
 

@@ -1406,6 +1406,11 @@ export class WienerLinienAustriaRouteCard extends LitElement {
         when ? this._t("inactive_detail", { when }) : undefined,
       );
     }
+    if (!attrs.fetched_at) {
+      // In the window and nothing planned yet: the first refresh after a
+      // restart is still running. Every answer carries a `fetched_at`.
+      return this._empty("mdi:timer-sand", this._t("loading"));
+    }
     const trips = upcomingTrips(attrs, this._now);
     if (!trips[0]) {
       return this._empty("mdi:timetable", this._t("no_trips"), this._t("no_trips_detail"));

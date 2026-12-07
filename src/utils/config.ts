@@ -296,7 +296,7 @@ export function normaliseStopFields(
   return stop;
 }
 
-export interface NormalisedModernConfigValidated {
+interface NormalisedModernConfigValidated {
   // HA's Lovelace editor wrapper re-validates every `config-changed` payload
   // against `type` — omit it and HA flags the card with "Kein Typ angegeben"
   // / "No type specified" and refuses to render. Preserve whatever the raw
@@ -526,7 +526,7 @@ export function normaliseModernConfig(raw: Record<string, unknown>): NormalisedM
   };
 }
 
-export interface NormalisedRetroConfigValidated {
+interface NormalisedRetroConfigValidated {
   // See NormalisedModernConfig.type — HA requires `type` on every config
   // in the `config-changed` payload or it flags "Kein Typ angegeben".
   type: string;
