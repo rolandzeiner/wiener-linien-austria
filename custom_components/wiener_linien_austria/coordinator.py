@@ -75,7 +75,13 @@ class Departure:
     time_planned: str | None
     time_real: str | None
     realtime: bool
-    barrier_free: bool
+    # Step-free boarding, per VEHICLE: `departure.vehicle.barrierFree`,
+    # else the line's `barrierFree`. The line flag stays constant while a
+    # mixed fleet alternates (lines 25 and 26 run low-floor Flexitys
+    # between high-floor E2s), so the vehicle's word wins. None where
+    # neither says, so the card never marks a row "not step-free" on a
+    # guess.
+    barrier_free: bool | None
     traffic_jam: bool
     platform: str | None = None  # "1" / "2" / "A" / "B" — Gleis as published
     # Air conditioning, per VEHICLE rather than per line: the monitor
@@ -771,7 +777,7 @@ def _parse_monitor_body(
             line_towards = str(line.get("towards") or "").strip()
             direction = str(line.get("direction") or "").strip()
             line_type = str(line.get("type") or "").strip()
-            barrier_free = bool(line.get("barrierFree"))
+            line_step_free = line.get("barrierFree")
             realtime = bool(line.get("realtimeSupported"))
             traffic_jam = bool(line.get("trafficjam"))
             platform = str(line.get("platform") or "").strip() or None
@@ -811,6 +817,8 @@ def _parse_monitor_body(
                     continue
                 vehicle = entry.get("vehicle") or {}
                 cooling = bool(vehicle.get("cooling"))
+                step_free = vehicle.get("barrierFree", line_step_free)
+                barrier_free = step_free if isinstance(step_free, bool) else None
                 vehicle_towards = str(vehicle.get("towards") or "").strip()
                 resolved_towards = vehicle_towards or line_towards
                 stops_ahead: list[dict[str, Any]] | None = None
@@ -924,9 +932,8 @@ def timetable_departures(
     minutes rounded down, as `/monitor` counts, so a train due within the
     minute reads 0.
 
-    `barrier_free` stays False because the timetable doesn't say. The
-    cards only render the positive case, so that shows nothing rather
-    than a false "not step-free".
+    `barrier_free` is None because the timetable doesn't say, so the
+    cards show neither the step-free nor the not-step-free mark.
 
     `stops_ahead` comes from the timetable's own stop sequence rather than
     the Wiener Linien trip patterns, which don't know the S-Bahn. Same
@@ -951,7 +958,7 @@ def timetable_departures(
                 time_planned=dep.planned.isoformat(),
                 time_real=None,
                 realtime=False,
-                barrier_free=False,
+                barrier_free=None,
                 traffic_jam=False,
                 platform=dep.platform,
                 stops_ahead=_timetable_stops_ahead(

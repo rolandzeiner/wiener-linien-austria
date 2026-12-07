@@ -190,7 +190,9 @@ Each entry in `departures` has:
 - The timing: `countdown`, `time_planned` and `time_real` as ISO strings, and `realtime`.
 - The vehicle and stop: `barrier_free`, `traffic_jam`, `platform` and `cooling`.
 
-An S-Bahn departure has `type` `ptTrainS` and `timetable: true`. Its `countdown` runs off `time_planned`, `time_real` is `null`, and it leaves the list once its planned time has passed. Live departures have no `timetable` field.
+`barrier_free` is the vehicle's own: on lines with a mixed fleet, such as trams 25 and 26, it tells a low-floor tram from a high-floor one. It is `null` where Wiener Linien don't say, as on S-Bahn departures.
+
+An S-Bahn departure has `type` `ptTrainS` and `timetable: true`. Its `countdown` runs off `time_planned`, `time_real` and `barrier_free` are `null`, and it leaves the list once its planned time has passed. Live departures have no `timetable` field.
 
 When the timetable has a matching trip, `stops_ahead` lists the stops down to the terminus as `{name, is_terminus?, lines?}`. `lines` holds the other lines at each stop, S-Bahn included, which the card shows as transfer chips.
 
