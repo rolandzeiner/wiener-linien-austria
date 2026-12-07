@@ -1799,9 +1799,15 @@ export class WienerLinienAustriaCard extends LitElement {
           : nothing
       }
       ${
-        d.barrier_free && cfg.show_accessibility
+        cfg.show_accessibility && d.barrier_free === true
           ? flag("hero-a11y", this._t("barrier_free_title"), "mdi:wheelchair-accessibility")
-          : nothing
+          : cfg.show_accessibility && d.barrier_free === false
+            ? flag(
+                "hero-a11y-no",
+                this._t("not_barrier_free_title"),
+                "mdi:wheelchair-accessibility",
+              )
+            : nothing
       }
       ${
         d.cooling && cfg.show_cooling
@@ -2043,7 +2049,7 @@ export class WienerLinienAustriaCard extends LitElement {
                         : nothing
                     }
                     ${
-                      showA11y && d.barrier_free
+                      showA11y && d.barrier_free === true
                         ? html`<ha-icon
                           class="a11y"
                           icon="mdi:wheelchair-accessibility"
@@ -2051,7 +2057,16 @@ export class WienerLinienAustriaCard extends LitElement {
                           aria-label=${this._t("barrier_free_title")}
                           title=${this._t("barrier_free_title")}
                         ></ha-icon>`
-                        : nothing
+                        : showA11y && d.barrier_free === false
+                          ? html`<span
+                            class="a11y-no"
+                            role="img"
+                            aria-label=${this._t("not_barrier_free_title")}
+                            title=${this._t("not_barrier_free_title")}
+                          >
+                            <ha-icon icon="mdi:wheelchair-accessibility" aria-hidden="true"></ha-icon>
+                          </span>`
+                          : nothing
                     }
                     ${
                       showCooling && d.cooling

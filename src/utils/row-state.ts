@@ -51,7 +51,10 @@ export function deriveRowState(d: DepartureAttr, opts: RowStateOptions): RowStat
   else if (signedDelay <= -1) cdState = "early";
 
   const hasFlags = Boolean(
-    d.traffic_jam || (opts.showAccessibility && d.barrier_free) || (opts.showCooling && d.cooling),
+    d.traffic_jam ||
+    // Both answers count: a vehicle with steps gets its own mark.
+    (opts.showAccessibility && typeof d.barrier_free === "boolean") ||
+    (opts.showCooling && d.cooling),
   );
 
   return {

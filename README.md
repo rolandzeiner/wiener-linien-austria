@@ -362,6 +362,7 @@ The everyday departure board. In the card picker it's **Wiener Linien Austria**.
 - Several stops, stacked or in tabs, with up to 20 departures each and the next one shown large.
 - Select a departure to see its stops down to the terminus, with transfer chips and, if you turn them on, estimated arrival times and "Kein Halt" at a station the train goes through. Where Wiener Linien's works notice says why, "Kein Halt" has an ⓘ: tap it to read the notice under the station.
 - A walking time per line hides departures you can't reach.
+- A wheelchair marks each step-free vehicle, struck through on a vehicle with steps.
 - A QR button encodes the stop's position for your phone.
 - Disruption and lift notices fold out above the board.
 
@@ -397,7 +398,7 @@ entities:
 | `show_type_icon` | `false` | Shows the vehicle-type icon. |
 | `show_delay` | `true` | Shows delays. |
 | `show_delay_colors` | `true` | Colours the countdown red when late and green when early. Needs `show_delay`. |
-| `show_accessibility` | `false` | Shows the step-free icon. |
+| `show_accessibility` | `false` | Shows whether each vehicle is step-free: a wheelchair, struck through on a vehicle with steps. |
 | `accessibility_only` | `false` | Shows only step-free departures. Needs `show_accessibility`. |
 | `show_cooling` | `false` | Shows a snowflake for air-conditioned vehicles. |
 | `show_traffic_info` | `true` | Shows disruption alerts. |

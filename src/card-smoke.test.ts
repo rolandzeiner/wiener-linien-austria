@@ -634,6 +634,50 @@ describe("step-free-only filter", () => {
   });
 });
 
+describe("step-free marks", () => {
+  // busyHass: the U3 is step-free, the 52 has steps (issue #135).
+  const config = (on: boolean): Record<string, unknown> => ({
+    type: `custom:${MODERN}`,
+    entities: [{ entity: ENTITY }],
+    show_accessibility: on,
+  });
+
+  it("strikes through the wheelchair on a vehicle with steps", async () => {
+    const el = await mount(MODERN, busyHass(), config(true));
+    const root = shadow(el);
+    // The U3 leads, so it is the hero; the 52 is the first list row.
+    expect(root.querySelector(".hero-a11y")).not.toBeNull();
+    const no = root.querySelector<HTMLElement>(".row-flags .a11y-no");
+    expect(no?.getAttribute("aria-label")).toBe("Nicht barrierefrei");
+    expect(no?.querySelector("ha-icon")?.getAttribute("icon")).toBe("mdi:wheelchair-accessibility");
+  });
+
+  it("marks neither way when the toggle is off", async () => {
+    const el = await mount(MODERN, busyHass(), config(false));
+    const root = shadow(el);
+    expect(root.querySelector(".hero-a11y, .hero-a11y-no, .a11y, .a11y-no")).toBeNull();
+  });
+
+  it("marks neither way when Wiener Linien don't say", async () => {
+    const hass = busyHass();
+    for (const d of hass.states[ENTITY]!.attributes.departures as Array<Record<string, unknown>>)
+      d.barrier_free = null;
+    const el = await mount(MODERN, hass, config(true));
+    const root = shadow(el);
+    expect(root.querySelector(".hero-a11y, .hero-a11y-no, .a11y, .a11y-no")).toBeNull();
+  });
+
+  it("puts the outlined badge on a hero vehicle with steps", async () => {
+    const hass = busyHass();
+    const deps = hass.states[ENTITY]!.attributes.departures as Array<Record<string, unknown>>;
+    deps[0]!.barrier_free = false;
+    const el = await mount(MODERN, hass, config(true));
+    const badge = shadow(el).querySelector(".hero-a11y-no");
+    expect(badge?.getAttribute("title")).toBe("Nicht barrierefrei");
+    expect(shadow(el).querySelector(".hero-a11y")).toBeNull();
+  });
+});
+
 describe("tab strip", () => {
   it("renders inert scroll arrows while the tabs fit", async () => {
     const hass = busyHass();

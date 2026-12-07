@@ -954,7 +954,9 @@ export class WienerLinienAustriaFlapCard extends LitElement {
                     "mdi:wheelchair-accessibility",
                     this._t("barrier_free_title"),
                   )
-                : this._renderAccessibilityBlankTile(this._t("not_barrier_free_title"))
+                : this._renderAccessibilityBlankTile(
+                    d.barrier_free === false ? this._t("not_barrier_free_title") : "",
+                  )
               : nothing
           }
         </div>

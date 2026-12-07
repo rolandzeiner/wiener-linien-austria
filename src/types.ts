@@ -246,7 +246,9 @@ export interface DepartureAttr {
   time_planned?: string | null;
   time_real?: string | null;
   realtime?: boolean;
-  barrier_free?: boolean;
+  /** Step-free boarding, per vehicle. `null` (or absent) when Wiener
+   *  Linien don't say, as on planned S-Bahn rows: no mark either way. */
+  barrier_free?: boolean | null;
   traffic_jam?: boolean;
   platform?: string | null;
   /** Vehicle is air conditioned. Reported per vehicle, not per line, and
