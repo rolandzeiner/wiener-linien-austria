@@ -417,9 +417,17 @@ border-radius: var(--wl-radius-lg);
 }
 .hero-entry {
 display: flex;
-flex-wrap: wrap;
 align-items: center;
 gap: 8px;
+min-width: 0;
+container: wlhero / inline-size;
+}
+.hero-label {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 4px 8px;
+flex: 1 1 0;
 min-width: 0;
 }
 .hero-entry.expandable {
@@ -462,8 +470,8 @@ margin-top: var(--wl-hero-row-gap);
 .hero-direction {
 font-weight: 500;
 color: var(--primary-text-color);
-flex: 1 1 0;
-min-width: min(8em, 100%);
+flex: 1 1 auto;
+min-width: 0;
 white-space: nowrap;
 overflow: hidden;
 text-overflow: ellipsis;
@@ -1260,14 +1268,14 @@ color: var(--primary-text-color);
 .dep-time-planned {
 text-decoration-thickness: 1.5px;
 }
-.dep-time-clock.late {
-color: var(--wl-error-text);
-font-weight: 600;
-}
-@container wlcard (inline-size < 360px) {
+@container wlhero (inline-size < 22em) {
 .dep-time-planned {
 display: none;
 }
+}
+.dep-time-clock.late {
+color: var(--wl-error-text);
+font-weight: 600;
 }
 .empty {
 padding: 18px 0;
@@ -2994,8 +3002,10 @@ Fahrtreppe fährt in Auf/Abwärtsrichtung vom Bahnsteig in das Zwischengeschoß.
               icon=${r}
               aria-hidden="true"
             ></ha-icon>`:N}
-        <span class="hero-direction">${V(e.towards)}</span>
-        ${this._renderHeroBadges(e)}
+        <span class="hero-label">
+          <span class="hero-direction">${V(e.towards)}</span>
+          ${this._renderHeroBadges(e)}
+        </span>
         ${this._renderDepartureTime(l,`hero`)}
         ${i?j`<ha-icon
               class="hero-chevron"

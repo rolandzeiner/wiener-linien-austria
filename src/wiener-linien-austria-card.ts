@@ -1692,8 +1692,10 @@ export class WienerLinienAustriaCard extends LitElement {
             ></ha-icon>`
             : nothing
         }
-        <span class="hero-direction">${deText(d.towards)}</span>
-        ${this._renderHeroBadges(d)}
+        <span class="hero-label">
+          <span class="hero-direction">${deText(d.towards)}</span>
+          ${this._renderHeroBadges(d)}
+        </span>
         ${this._renderDepartureTime(depTime, "hero")}
         ${
           hasStopsAhead
