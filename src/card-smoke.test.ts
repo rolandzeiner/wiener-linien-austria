@@ -2220,7 +2220,7 @@ describe("retro via alternation", () => {
 describe("per-stop max_departures (issue #137)", () => {
   const OTHER = "sensor.stephansplatz_abfahrten";
 
-  /** Two stops with four departures each, so every cap below 4 shows. */
+  /** Two stops with four departures each, so any cap up to 4 shows in full. */
   function twoStopsHass(): HomeAssistant {
     const deps = (line: string) =>
       [2, 5, 9, 14].map((countdown) => ({

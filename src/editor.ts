@@ -73,12 +73,13 @@ const LAYOUT_IMAGES = {
   },
 } as const;
 
-/** Stops that set their own departure count (issue #137). */
+/** How many stops set their own departure count (issue #137). */
 const ownCapCount = (cfg: NormalisedModernConfig): number =>
   cfg.entities.filter((s) => s.max_departures !== undefined).length;
 
-/** Stops whose own count actually differs from the card-wide one. A YAML
- *  override equal to the slider differs from nothing, so it isn't counted. */
+/** How many stops have their own count differing from the card-wide one. An
+ *  override equal to the slider (from YAML, or left when the slider moved onto
+ *  it) differs from nothing, so it isn't counted. */
 const differingCapCount = (cfg: NormalisedModernConfig): number =>
   cfg.entities.filter(
     (s) => s.max_departures !== undefined && s.max_departures !== cfg.max_departures,

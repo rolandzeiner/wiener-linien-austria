@@ -21,7 +21,8 @@ import type { EditorTranslators } from "./editor-i18n.js";
 import type { HomeAssistant, RetroHeaderSide } from "../types.js";
 
 /** The per-stop shape the multi-stop editors mutate. `NormalisedModernStop`
- *  and `NormalisedFlapStop` are structurally identical and both satisfy it.
+ *  and `NormalisedFlapStop` both satisfy it; only the modern one can carry
+ *  `max_departures`.
  *
  *  Bare `?:` form, matching both normalisers — the callbacks below produce
  *  absence via `delete`, never an explicit `undefined`. See utils/config.ts. */

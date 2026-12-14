@@ -248,8 +248,9 @@ export abstract class MultiStopEditor<C extends MultiStopConfig> extends BoardEd
     return {};
   }
 
-  /** The per-stop departures row. Only the modern card has a per-stop row
-   *  cap; the flap board keeps one card-wide `max_rows`. */
+  /** Options for the per-stop departures row; `undefined` (the default)
+   *  leaves it out. Only the modern editor overrides this: the flap board
+   *  keeps one card-wide `max_rows`. */
   protected _departureCap(_cfg: C): DepartureCapOptions | undefined {
     return undefined;
   }

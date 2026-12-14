@@ -206,8 +206,8 @@ describe("normaliseModernConfig — defaults", () => {
     expect(normaliseModernConfig({ max_departures: 99 }).max_departures).toBe(20);
     expect(normaliseModernConfig({ max_departures: 4.6 }).max_departures).toBe(5);
     expect(normaliseModernConfig({ max_departures: "seven" }).max_departures).toBe(6);
-    // A blank is "not set", not 0: Number(null) is 0, and that used to switch
-    // the whole card to hero-only.
+    // A blank is "not set", not 0: Number(null) is 0, which would switch the
+    // whole card to hero-only.
     expect(normaliseModernConfig({ max_departures: null }).max_departures).toBe(6);
     expect(normaliseModernConfig({ max_departures: "" }).max_departures).toBe(6);
   });

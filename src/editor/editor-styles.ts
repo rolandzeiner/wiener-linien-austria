@@ -380,10 +380,11 @@ export const editorStyles = css`
     gap: 6px;
   }
 
-  /* Per-stop departure count: label, reset, stepper on one line. The reset
-     button keeps its slot while idle (visibility, not display), so the
-     stepper doesn't jump sideways the moment a stop gets its own number;
-     visibility also takes it out of the tab order and the a11y tree. */
+  /* Per-stop departure count: label, reset, stepper on one line; the growing
+     label keeps the stepper at the right edge. The idle reset button keeps its
+     slot (visibility, not display), so the label's width doesn't change when a
+     stop gets its own number; visibility also takes it out of the tab order
+     and the a11y tree. */
   .wl-cap-row {
     display: flex;
     align-items: center;
@@ -395,8 +396,8 @@ export const editorStyles = css`
     visibility: hidden;
   }
 
-  /* Borderless here: a framed 44px box beside the 38px stepper read as a
-     second, mismatched control. The hit area stays 44px; hover still fills. */
+  /* Borderless here: a framed 44px box beside the 38px-tall stepper reads as
+     a second, mismatched control. The hit area stays 44px; hover still fills. */
   .wl-cap-row .wl-icon-btn {
     border-color: transparent;
     background: transparent;
@@ -488,7 +489,8 @@ export const editorStyles = css`
   /* A placeholder is an inherited or absent value, never one the user set:
      lighter and regular weight, so a stop's own departure count (500, primary)
      can't be mistaken for the card value it falls back to. Chromium's default
-     placeholder grey sits too close to the primary text to tell them apart. */
+     placeholder grey sits too close to the primary text to tell them apart;
+     opacity 1 undoes Firefox's default placeholder dimming. */
   .wl-step-value::placeholder {
     color: var(--secondary-text-color);
     font-weight: 400;

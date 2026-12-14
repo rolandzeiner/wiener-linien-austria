@@ -222,8 +222,8 @@ export interface NormalisedModernStop {
 }
 
 /** Row cap bounds, shared by the card-wide value and the per-stop override.
- *  0 is hero-only (no list); 20 matches the sensor's attribute cap
- *  (MAX_DEPARTURES_IN_ATTRS), so a higher number could never fill. */
+ *  0 drops the list; 20 matches the sensor's attribute cap
+ *  (MAX_DEPARTURES_IN_ATTRS in const.py), so a higher number could never fill. */
 export const MAX_DEPARTURES_MIN = 0;
 export const MAX_DEPARTURES_MAX = 20;
 
@@ -298,8 +298,9 @@ function normaliseStopEntry(raw: unknown): NormalisedModernStop | null {
 }
 
 /** The per-stop filters of an `entities[]` entry whose `entity` has already
- *  been validated. Shared by the modern and flap normalisers, which differ
- *  only in how loudly they reject a malformed entry. */
+ *  been validated. Shared by the modern and flap normalisers. They differ in
+ *  how loudly they reject a malformed entry, and the modern one adds the
+ *  stop's own `max_departures` on top. */
 export function normaliseStopFields(
   entity: string,
   r: Record<string, unknown>,
@@ -481,11 +482,6 @@ export function normaliseModernConfig(raw: Record<string, unknown>): NormalisedM
     entities.push(stop);
   }
 
-  // Lower bound 0 enables hero-only mode: user sees the upcoming
-  // departure(s) in the hero block and no row list. Useful for tight
-  // dashboards where the next bus/tram is the only thing the user
-  // cares about. Upper bound 20 stays — pragmatic limit before the
-  // row list becomes a wall of text.
   const maxClamped = parseDepartureCount(raw.max_departures) ?? MODERN_DEFAULTS.max_departures;
 
   const lineColors: Record<string, string> = {};

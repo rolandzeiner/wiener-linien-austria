@@ -67,7 +67,8 @@ export interface StopBlockCallbacks {
   ): void;
   setWalkTime(entity: string, key: string, minutes: number | null): void;
   /** `null` clears the stop's own row cap, so the card-wide one applies
-   *  again. Only the modern editor wires it up. */
+   *  again. Omitted by the retro editor; the row itself renders only when
+   *  `departures` is passed. */
   setMaxDepartures?(entity: string, count: number | null): void;
   /** Omitted on single-stop cards (retro), where removing the only stop would
    *  leave an unrenderable card. */
@@ -222,8 +223,9 @@ export function renderStopBlock(
           // Hidden on a one-stop card: the card-wide slider already sets that
           // stop's count, and a second control for the same number only
           // raises the question which one wins. A stop that still carries its
-          // own number (the others were removed) keeps the row, so the
-          // override never governs the card invisibly and can be cleared.
+          // own number (set in YAML, or left over after the other stops were
+          // removed) keeps the row, so the override never governs the card
+          // invisibly and can be cleared.
           opts.departures &&
           cb.setMaxDepartures &&
           (opts.total > 1 || stop.max_departures !== undefined)
@@ -699,8 +701,9 @@ function renderDepartureCap(
         : fill("stop_departures_own"));
   // Landing on the card value clears the key instead of pinning a copy of it:
   // the field then reads empty with the card value as placeholder, which is
-  // exactly what "same as the card" looks like here. A pinned copy would look
-  // identical, but stop following the slider without saying so.
+  // exactly what "same as the card" looks like here, and the stop keeps
+  // following the slider. A pinned copy would show the same number but stop
+  // tracking the slider when it moves.
   const commit = (next: number | null): void => {
     const clamped = next === null ? null : Math.max(CAP_MIN, Math.min(CAP_MAX, next));
     set(stop.entity, clamped === cap.cardValue ? null : clamped);
