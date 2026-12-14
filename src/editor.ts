@@ -22,8 +22,11 @@ import { styleMap } from "lit/directives/style-map.js";
 
 import { MultiStopEditor } from "./editor/board-editor.js";
 import { renderFormSection, renderSection } from "./editor/editor-shell.js";
+import type { DepartureCapOptions } from "./editor/stop-block.js";
 import {
   lineChipColors,
+  MAX_DEPARTURES_MAX,
+  MAX_DEPARTURES_MIN,
   normaliseModernConfig,
   type NormalisedModernConfig,
 } from "./utils/config.js";
@@ -70,6 +73,24 @@ const LAYOUT_IMAGES = {
   },
 } as const;
 
+/** Stops that set their own departure count (issue #137). */
+const ownCapCount = (cfg: NormalisedModernConfig): number =>
+  cfg.entities.filter((s) => s.max_departures !== undefined).length;
+
+/** Stops whose own count actually differs from the card-wide one. A YAML
+ *  override equal to the slider differs from nothing, so it isn't counted. */
+const differingCapCount = (cfg: NormalisedModernConfig): number =>
+  cfg.entities.filter(
+    (s) => s.max_departures !== undefined && s.max_departures !== cfg.max_departures,
+  ).length;
+
+const stopsDifferSummary = (et: (key: string) => string, n: number): string | null =>
+  n === 0
+    ? null
+    : n === 1
+      ? et("summary_stop_differs")
+      : et("summary_stops_differ").replace("{n}", String(n));
+
 /** Joins the values a section header names, ` · ` between them. */
 const joinSummary = (parts: ReadonlyArray<string | null>): string =>
   parts.filter((p): p is string => Boolean(p)).join(" · ");
@@ -95,6 +116,17 @@ export class WienerLinienAustriaCardEditor extends MultiStopEditor<NormalisedMod
       ...(cfg.show_delay ? {} : { show_delay_colors: et("show_delay_colors_requires") }),
       ...(cfg.show_stops_ahead ? {} : { show_stop_times: et("show_stop_times_requires") }),
       ...(cfg.entities.length >= 2 ? {} : { layout: et("layout_requires") }),
+      // Once a stop sets its own count, the slider is a default rather than
+      // the number every stop shows. Say so where the slider is.
+      ...(ownCapCount(cfg) ? { max_departures: et("max_departures_helper_overrides") } : {}),
+    };
+  }
+
+  protected override _departureCap(cfg: NormalisedModernConfig): DepartureCapOptions {
+    const { et } = this._i18n;
+    return {
+      cardValue: cfg.max_departures,
+      disabledNote: cfg.show_departures ? undefined : et("stop_departures_requires"),
     };
   }
 
@@ -116,6 +148,9 @@ export class WienerLinienAustriaCardEditor extends MultiStopEditor<NormalisedMod
           ? et("summary_departure_one")
           : et("summary_departures").replace("{n}", String(cfg.max_departures))
         : et("summary_no_list"),
+      // Keyed to the list switch, not to `list`: with the slider at 0 a stop
+      // with its own number is the only list on the card, and worth naming.
+      cfg.show_departures ? stopsDifferSummary(et, differingCapCount(cfg)) : null,
       cfg.show_stops_ahead ? et("summary_stops_ahead") : null,
     ]);
   }
@@ -217,7 +252,14 @@ export class WienerLinienAustriaCardEditor extends MultiStopEditor<NormalisedMod
           },
           {
             name: "max_departures",
-            selector: { number: { min: 0, max: 20, step: 1, mode: "slider" } },
+            selector: {
+              number: {
+                min: MAX_DEPARTURES_MIN,
+                max: MAX_DEPARTURES_MAX,
+                step: 1,
+                mode: "slider",
+              },
+            },
           },
           { name: "hide_header", selector: { boolean: {} } },
           { name: "show_hero_metric", selector: { boolean: {} } },

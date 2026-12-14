@@ -993,9 +993,12 @@ export class WienerLinienAustriaCard extends LitElement {
     // unreachable one in the DOM.
     const hasQrToggle = !this._config!.hide_header || tabIndex !== undefined;
 
+    // A stop's own row cap wins over the card-wide one (issue #137): one line
+    // at a change station needs two rows, a hub with alternatives needs more.
+    const maxDepartures = stopCfg.max_departures ?? this._config!.max_departures;
     const { heroGroup, heroLead, rows } = splitHeroAndRows(filtered, {
       showHeroMetric: this._config!.show_hero_metric,
-      maxDepartures: this._config!.max_departures,
+      maxDepartures,
     });
     // Records the coordinator dropped this poll because upstream stopped
     // advancing them. Drives both the "some lines are missing" note above
@@ -1057,7 +1060,7 @@ export class WienerLinienAustriaCard extends LitElement {
         }
         ${outages.length ? this._renderOutages(outages) : nothing}
         ${
-          this._config!.show_departures && this._config!.max_departures > 0
+          this._config!.show_departures && maxDepartures > 0
             ? rows.length
               ? html`${
                   attrs.connection_lost_since

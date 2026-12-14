@@ -17,7 +17,7 @@ import { live } from "lit/directives/live.js";
 import { styleMap } from "lit/directives/style-map.js";
 
 import type { HaFormSchema, HomeAssistant, WienerLinienAttrs } from "../types.js";
-import { lineChipColors } from "../utils/config.js";
+import { lineChipColors, MAX_DEPARTURES_MAX, MAX_DEPARTURES_MIN } from "../utils/config.js";
 import { colorSchemeOf } from "../utils/color.js";
 import {
   directionSurface,
@@ -46,6 +46,8 @@ export interface StopView {
   direction?: "H" | "R" | undefined;
   line_directions?: Record<string, "H" | "R"> | undefined;
   walk_times?: Record<string, number> | undefined;
+  /** Modern card only: this stop's own row cap; absent inherits the card's. */
+  max_departures?: number | undefined;
 }
 
 export interface StopBlockCallbacks {
@@ -64,6 +66,9 @@ export interface StopBlockCallbacks {
     next: { direction: "H" | "R" | null; lineDirections: Record<string, "H" | "R"> },
   ): void;
   setWalkTime(entity: string, key: string, minutes: number | null): void;
+  /** `null` clears the stop's own row cap, so the card-wide one applies
+   *  again. Only the modern editor wires it up. */
+  setMaxDepartures?(entity: string, count: number | null): void;
   /** Omitted on single-stop cards (retro), where removing the only stop would
    *  leave an unrenderable card. */
   remove?(entity: string): void;
@@ -81,6 +86,18 @@ interface StopBlockOptions {
   t: (key: string) => string;
   /** Editor-namespaced translator (`lines_label`, `walk_time_hint`, …). */
   et: (key: string) => string;
+  /** Present only in the editor whose card has a per-stop row cap (modern).
+   *  Without it the block renders no departures row at all. */
+  departures?: DepartureCapOptions | undefined;
+}
+
+/** What the per-stop departures row needs from the card config. */
+export interface DepartureCapOptions {
+  /** The card-wide `max_departures` a stop without its own number gets. */
+  cardValue: number;
+  /** Set when the departure list is switched off: the row is greyed out
+   *  and says what it needs. */
+  disabledNote?: string | undefined;
 }
 
 /** What `colorOf` hands each renderer. Mirrors `lineChipColors`'s return. */
@@ -104,6 +121,8 @@ function badgeStyle(c: LineColors): Record<string, string> {
 
 const WALK_MIN = 1;
 const WALK_MAX = 120;
+const CAP_MIN = MAX_DEPARTURES_MIN;
+const CAP_MAX = MAX_DEPARTURES_MAX;
 
 function attrsOf(hass: HomeAssistant | undefined, entity: string): WienerLinienAttrs | undefined {
   return hass?.states?.[entity]?.attributes;
@@ -199,6 +218,20 @@ export function renderStopBlock(
             : nothing
         }
         ${!missing ? renderWalkTimes(stop, opts, cb, { attrs, picked, colorOf, lines, dirStrings }) : nothing}
+        ${
+          // Hidden on a one-stop card: the card-wide slider already sets that
+          // stop's count, and a second control for the same number only
+          // raises the question which one wins. A stop that still carries its
+          // own number (the others were removed) keeps the row, so the
+          // override never governs the card invisibly and can be cleared.
+          opts.departures &&
+          cb.setMaxDepartures &&
+          (opts.total > 1 || stop.max_departures !== undefined)
+            ? renderDepartureCap(stop, stopName, opts, opts.departures, (eid, n) =>
+                cb.setMaxDepartures?.(eid, n),
+              )
+            : nothing
+        }
       </div>
     </section>
   `;
@@ -641,6 +674,99 @@ function renderWalkTimes(
   `;
 }
 
+/** The stop's own departure count: a stepper whose empty state shows the
+ *  card-wide value as its placeholder, so a stop nobody touched reads as
+ *  "inherits" without a switch to say so. Stepping from empty starts at the
+ *  inherited value; the reset button clears the key again. */
+function renderDepartureCap(
+  stop: StopView,
+  stopName: string,
+  opts: StopBlockOptions,
+  cap: DepartureCapOptions,
+  set: (entity: string, count: number | null) => void,
+): TemplateResult {
+  const own = stop.max_departures;
+  const shown = own ?? cap.cardValue;
+  const disabled = cap.disabledNote !== undefined;
+  const fill = (key: string): string =>
+    opts.et(key).replace("{stop}", stopName).replace("{n}", String(cap.cardValue));
+  const note =
+    cap.disabledNote ??
+    (own === undefined
+      ? fill("stop_departures_inherit")
+      : own === 0
+        ? fill("stop_departures_zero")
+        : fill("stop_departures_own"));
+  // Landing on the card value clears the key instead of pinning a copy of it:
+  // the field then reads empty with the card value as placeholder, which is
+  // exactly what "same as the card" looks like here. A pinned copy would look
+  // identical, but stop following the slider without saying so.
+  const commit = (next: number | null): void => {
+    const clamped = next === null ? null : Math.max(CAP_MIN, Math.min(CAP_MAX, next));
+    set(stop.entity, clamped === cap.cardValue ? null : clamped);
+  };
+  const noteId = `wl-cap-note-${opts.index}`;
+  return html`
+    <div class="wl-group wl-divide">
+      <div class="wl-cap-row">
+        <span class="wl-label wl-label--grow">${opts.et("stop_departures_label")}</span>
+        <button
+          type="button"
+          class=${classMap({ "wl-icon-btn": true, "wl-cap-reset--idle": own === undefined })}
+          aria-label=${fill("stop_departures_reset_aria")}
+          title=${fill("stop_departures_reset_aria")}
+          ?disabled=${disabled}
+          @click=${() => commit(null)}
+        >
+          <ha-icon icon="mdi:restore" aria-hidden="true"></ha-icon>
+        </button>
+        <span class="wl-stepper">
+          <button
+            type="button"
+            class="wl-step-btn"
+            ?disabled=${disabled || shown <= CAP_MIN}
+            aria-label=${fill("stop_departures_less_aria")}
+            @click=${() => commit(shown - 1)}
+          >
+            <ha-icon icon="mdi:minus" aria-hidden="true"></ha-icon>
+          </button>
+          <input
+            type="number"
+            class="wl-step-value"
+            min=${CAP_MIN}
+            max=${CAP_MAX}
+            step="1"
+            inputmode="numeric"
+            placeholder=${String(cap.cardValue)}
+            aria-label=${fill("stop_departures_aria")}
+            aria-describedby=${noteId}
+            ?disabled=${disabled}
+            .value=${live(own !== undefined ? String(own) : "")}
+            @keydown=${swallowEditorKeys}
+            @keyup=${swallowEditorKeys}
+            @keypress=${swallowEditorKeys}
+            @change=${(ev: Event) => {
+              const raw = (ev.target as HTMLInputElement).value.trim();
+              const n = raw === "" ? NaN : Number(raw);
+              commit(Number.isFinite(n) ? Math.round(n) : null);
+            }}
+          />
+          <button
+            type="button"
+            class="wl-step-btn"
+            ?disabled=${disabled || shown >= CAP_MAX}
+            aria-label=${fill("stop_departures_more_aria")}
+            @click=${() => commit(shown + 1)}
+          >
+            <ha-icon icon="mdi:plus" aria-hidden="true"></ha-icon>
+          </button>
+        </span>
+      </div>
+      <span class="wl-note" id=${noteId}>${note}</span>
+    </div>
+  `;
+}
+
 interface StopsTabOptions extends Omit<StopBlockOptions, "index" | "total"> {
   hass: HomeAssistant | undefined;
   stops: readonly StopView[];
@@ -660,6 +786,7 @@ export function renderStopsTab(opts: StopsTabOptions): TemplateResult {
     lineColorOverrides: opts.lineColorOverrides,
     t: opts.t,
     et: opts.et,
+    departures: opts.departures,
   });
   return html`
     <ha-form

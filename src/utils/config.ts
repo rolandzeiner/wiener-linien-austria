@@ -216,6 +216,30 @@ export interface NormalisedModernStop {
   direction?: "H" | "R";
   line_directions?: Record<string, "H" | "R">;
   walk_times?: WalkTimes;
+  /** Modern card only: this stop's own row cap. Absent = the card-wide
+   *  `max_departures`. The flap normaliser never sets it. */
+  max_departures?: number;
+}
+
+/** Row cap bounds, shared by the card-wide value and the per-stop override.
+ *  0 is hero-only (no list); 20 matches the sensor's attribute cap
+ *  (MAX_DEPARTURES_IN_ATTRS), so a higher number could never fill. */
+export const MAX_DEPARTURES_MIN = 0;
+export const MAX_DEPARTURES_MAX = 20;
+
+const clampDepartures = (n: number): number =>
+  Math.max(MAX_DEPARTURES_MIN, Math.min(MAX_DEPARTURES_MAX, Math.round(n)));
+
+/** A departure count, clamped, or undefined when the value isn't one. Serves
+ *  the card-wide `max_departures` (undefined → the default) and a stop's own
+ *  (undefined → the card value). Only a number or a numeric YAML string
+ *  counts: `Number(null)` and `Number("")` are 0, and reading a blank as
+ *  "hero only" would hide a list nobody meant to touch. */
+function parseDepartureCount(raw: unknown): number | undefined {
+  if (typeof raw === "string" && raw.trim() === "") return undefined;
+  if (typeof raw !== "number" && typeof raw !== "string") return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? clampDepartures(n) : undefined;
 }
 
 function normaliseLineDirections(raw: unknown): Record<string, "H" | "R"> | undefined {
@@ -267,7 +291,10 @@ function normaliseStopEntry(raw: unknown): NormalisedModernStop | null {
     );
     return null;
   }
-  return normaliseStopFields(entity, r);
+  const stop = normaliseStopFields(entity, r);
+  const cap = parseDepartureCount(r.max_departures);
+  if (cap !== undefined) stop.max_departures = cap;
+  return stop;
 }
 
 /** The per-stop filters of an `entities[]` entry whose `entity` has already
@@ -454,15 +481,12 @@ export function normaliseModernConfig(raw: Record<string, unknown>): NormalisedM
     entities.push(stop);
   }
 
-  const maxRaw = Number(raw.max_departures);
   // Lower bound 0 enables hero-only mode: user sees the upcoming
   // departure(s) in the hero block and no row list. Useful for tight
   // dashboards where the next bus/tram is the only thing the user
   // cares about. Upper bound 20 stays — pragmatic limit before the
   // row list becomes a wall of text.
-  const maxClamped = Number.isFinite(maxRaw)
-    ? Math.max(0, Math.min(20, Math.round(maxRaw)))
-    : MODERN_DEFAULTS.max_departures;
+  const maxClamped = parseDepartureCount(raw.max_departures) ?? MODERN_DEFAULTS.max_departures;
 
   const lineColors: Record<string, string> = {};
   if (raw.line_colors && typeof raw.line_colors === "object") {

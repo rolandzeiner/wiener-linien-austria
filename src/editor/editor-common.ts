@@ -31,10 +31,11 @@ export interface MutableStop {
   direction?: "H" | "R";
   line_directions?: Record<string, "H" | "R">;
   walk_times?: Record<string, number>;
+  max_departures?: number;
 }
 
 /**
- * The four stop-block callbacks for a multi-stop editor.
+ * The stop-block callbacks for a multi-stop editor.
  *
  * `commit` receives the whole rebuilt entities array and is responsible for
  * assigning `_config` BEFORE dispatching `config-changed`. That ordering is
@@ -85,6 +86,12 @@ export function multiStopCallbacks<S extends MutableStop>(
         else cur[key] = minutes;
         if (Object.keys(cur).length) s.walk_times = cur;
         else delete s.walk_times;
+        return s;
+      }),
+    setMaxDepartures: (eid, count) =>
+      update(eid, (s) => {
+        if (count === null) delete s.max_departures;
+        else s.max_departures = count;
         return s;
       }),
     remove: (eid) => {

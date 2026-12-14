@@ -391,6 +391,9 @@ interface ModernStopConfig {
   // home" at the same stop.
   line_directions?: Record<string, "H" | "R">;
   walk_times?: WalkTimes;
+  /** This stop's own row cap, 0–20. Absent means the card-wide
+   *  `max_departures` applies (issue #137). */
+  max_departures?: number;
 }
 
 export interface WienerLinienCardConfig extends LovelaceCardConfig {

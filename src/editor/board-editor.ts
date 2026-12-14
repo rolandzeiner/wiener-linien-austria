@@ -34,7 +34,7 @@ import {
   type TabKey,
 } from "./editor-shell.js";
 import { renderHeaderSection, type HeaderSideKey } from "./header-strip.js";
-import { renderStopsTab } from "./stop-block.js";
+import { renderStopsTab, type DepartureCapOptions } from "./stop-block.js";
 import {
   editorHelper,
   editorLabel,
@@ -248,12 +248,19 @@ export abstract class MultiStopEditor<C extends MultiStopConfig> extends BoardEd
     return {};
   }
 
+  /** The per-stop departures row. Only the modern card has a per-stop row
+   *  cap; the flap board keeps one card-wide `max_rows`. */
+  protected _departureCap(_cfg: C): DepartureCapOptions | undefined {
+    return undefined;
+  }
+
   protected override _renderStops(cfg: C): TemplateResult {
     const { t, et } = this._i18n;
     return renderStopsTab({
       hass: this.hass,
       stops: cfg.entities,
       lineColorOverrides: this._lineColorOverrides(cfg),
+      departures: this._departureCap(cfg),
       t,
       et,
       computeLabel: this._computeLabel,

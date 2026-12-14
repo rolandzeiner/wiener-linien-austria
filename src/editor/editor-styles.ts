@@ -380,6 +380,33 @@ export const editorStyles = css`
     gap: 6px;
   }
 
+  /* Per-stop departure count: label, reset, stepper on one line. The reset
+     button keeps its slot while idle (visibility, not display), so the
+     stepper doesn't jump sideways the moment a stop gets its own number;
+     visibility also takes it out of the tab order and the a11y tree. */
+  .wl-cap-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+  }
+
+  .wl-cap-reset--idle {
+    visibility: hidden;
+  }
+
+  /* Borderless here: a framed 44px box beside the 38px stepper read as a
+     second, mismatched control. The hit area stays 44px; hover still fills. */
+  .wl-cap-row .wl-icon-btn {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .wl-step-value:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
   .wl-walk-row {
     display: flex;
     align-items: center;
@@ -456,6 +483,16 @@ export const editorStyles = css`
     /* Native spinners duplicate the −/+ buttons and shrink the hit area. */
     -moz-appearance: textfield;
     appearance: textfield;
+  }
+
+  /* A placeholder is an inherited or absent value, never one the user set:
+     lighter and regular weight, so a stop's own departure count (500, primary)
+     can't be mistaken for the card value it falls back to. Chromium's default
+     placeholder grey sits too close to the primary text to tell them apart. */
+  .wl-step-value::placeholder {
+    color: var(--secondary-text-color);
+    font-weight: 400;
+    opacity: 1;
   }
 
   .wl-step-value::-webkit-outer-spin-button,
