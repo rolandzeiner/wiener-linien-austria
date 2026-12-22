@@ -21,6 +21,11 @@
 # PHACC 0.13.367 wraps HA core 2026.9.4 and needs Python >=3.14; CI
 # tracks 3.14 in lockstep (validate.yml, tests job).
 pytest-homeassistant-custom-component>=0.13.375,<0.14
+# TEMPORARY cap. PHACC 0.13.375 patches habluetooth.util.recover_adapter,
+# which habluetooth 10 removed, so every test errors at setup. PHACC leaves
+# habluetooth unpinned (HA 2026.10.4 itself ships 7.1.2). Remove the cap
+# once a PHACC release works with habluetooth 10.
+habluetooth<10
 
 # Not pinned by PHACC, so ours to govern. Exact by design: the `rev:`
 # values in .pre-commit-config.yaml must equal these or the local gate
