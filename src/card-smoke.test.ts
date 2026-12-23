@@ -2216,3 +2216,79 @@ describe("retro via alternation", () => {
     expect(phase(el)).toBe("via");
   });
 });
+
+describe("per-stop max_departures (issue #137)", () => {
+  const OTHER = "sensor.stephansplatz_abfahrten";
+
+  /** Two stops with four departures each, so any cap up to 4 shows in full. */
+  function twoStopsHass(): HomeAssistant {
+    const deps = (line: string) =>
+      [2, 5, 9, 14].map((countdown) => ({
+        line,
+        direction: "H",
+        towards: "Simmering",
+        type: "ptMetro",
+        countdown,
+        realtime: true,
+      }));
+    const stop = (entity_id: string, stop_name: string, line: string) => ({
+      entity_id,
+      state: "2",
+      attributes: {
+        stop_name,
+        server_time: "2026-09-09T16:35:58.000+0200",
+        departures: deps(line),
+      },
+    });
+    return {
+      language: "de",
+      themes: { darkMode: false },
+      localize: (key: string) => key,
+      states: {
+        [ENTITY]: stop(ENTITY, "Westbahnhof", "U3"),
+        [OTHER]: stop(OTHER, "Stephansplatz", "U1"),
+      },
+    };
+  }
+
+  /** Rows per stop section, in config order. Hero off, so the cap is the
+   *  row count exactly. */
+  async function rowsPerStop(entities: unknown[], extra: Record<string, unknown> = {}) {
+    const el = await mount(MODERN, twoStopsHass(), {
+      type: `custom:${MODERN}`,
+      show_hero_metric: false,
+      max_departures: 3,
+      entities,
+      ...extra,
+    });
+    return [...shadow(el).querySelectorAll("section.station")].map(
+      (s) => s.querySelectorAll(".dep-row").length,
+    );
+  }
+
+  it("a stop's own number wins, the other stop keeps the card value", async () => {
+    expect(await rowsPerStop([{ entity: ENTITY, max_departures: 1 }, OTHER])).toEqual([1, 3]);
+  });
+
+  it("a stop may show more rows than the card-wide value", async () => {
+    expect(await rowsPerStop([OTHER, { entity: ENTITY, max_departures: 4 }])).toEqual([3, 4]);
+  });
+
+  it("0 drops one stop's list and keeps the other's", async () => {
+    expect(await rowsPerStop([{ entity: ENTITY, max_departures: 0 }, OTHER])).toEqual([0, 3]);
+  });
+
+  it("a stop's own number brings its list back when the card-wide value is 0", async () => {
+    expect(
+      await rowsPerStop([{ entity: ENTITY, max_departures: 2 }, OTHER], { max_departures: 0 }),
+    ).toEqual([2, 0]);
+  });
+
+  it("switching the departure list off hides it at every stop", async () => {
+    expect(
+      await rowsPerStop([{ entity: ENTITY, max_departures: 2 }, OTHER], {
+        show_departures: false,
+      }),
+    ).toEqual([0, 0]);
+  });
+});

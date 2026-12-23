@@ -106,7 +106,10 @@ jobs:
       - name: Run mypy (strict)
         run: mypy --strict --ignore-missing-imports custom_components/wiener_linien_austria
       - name: Run tests
-        run: pytest tests/ -v
+        # Four pytest-xdist workers (PHACC brings the plugin): 14 s -> 8 s on
+        # an 8-core Mac, 2026-12; eight were no faster. Not in pytest.ini,
+        # where starting the workers would slow every single-file run.
+        run: pytest tests/ -v -n 4
       - name: Per-module coverage floor
         # `--cov-fail-under` in pytest.ini is a single number over the whole
         # package. The Silver `test-coverage` rule is per module, and the
@@ -122,7 +125,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - uses: voidzero-dev/setup-vp@v1.23.2
         # Installs the global vp CLI, Node and npm (from devEngines), and
         # caches npm's store. Install runs as its own step below so the
         # lockfile is enforced explicitly.

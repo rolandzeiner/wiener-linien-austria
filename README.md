@@ -359,7 +359,7 @@ The four cards install and register with the integration, and find your Wiener L
 
 The everyday departure board. In the card picker it's **Wiener Linien Austria**. It follows your theme, and each stop takes the colour of its next line.
 
-- Several stops, stacked or in tabs, with up to 20 departures each and the next one shown large.
+- Several stops, stacked or in tabs, with up to 20 departures each and the next one shown large. Each stop can show its own number of departures.
 - Select a departure to see its stops down to the terminus, with transfer chips and, if you turn them on, estimated arrival times and "Kein Halt" at a station the train goes through. Where Wiener Linien's works notice says why, "Kein Halt" has an ⓘ: tap it to read the notice under the station.
 - A walking time per line hides departures you can't reach.
 - A wheelchair marks each step-free vehicle, struck through on a vehicle with steps.
@@ -375,6 +375,8 @@ entities:
       U3: R
     walk_times:
       "U1|H": 4
+  - entity: sensor.keplerplatz_departures
+    max_departures: 2
 ```
 
 | Option | Default | Description |
@@ -385,6 +387,7 @@ entities:
 | `entities[].direction` | both | `H` or `R` to show one direction only. |
 | `entities[].line_directions` | none | A direction per line, such as `{U3: R}`. Overrides `direction` for that line. |
 | `entities[].walk_times` | none | Minutes it takes you to reach each line, keyed `"line\|direction"`, `0`–`120`. Departures you can't catch are hidden. |
+| `entities[].max_departures` | card value | This stop's own number of departures, `0`–`20`. Without it, `max_departures` applies. |
 | `max_departures` | `6` | Departures per stop, `0`–`20`. `0` shows only the large next departure. |
 | `layout` | `stacked` | `stacked` or `tabs`. Only matters with two or more stops. |
 | `line_colors` | none | Your own colour per line, such as `{U1: "#e20d17"}`. Without one, the official line colour applies. |

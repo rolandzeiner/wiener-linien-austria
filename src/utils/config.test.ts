@@ -206,6 +206,32 @@ describe("normaliseModernConfig — defaults", () => {
     expect(normaliseModernConfig({ max_departures: 99 }).max_departures).toBe(20);
     expect(normaliseModernConfig({ max_departures: 4.6 }).max_departures).toBe(5);
     expect(normaliseModernConfig({ max_departures: "seven" }).max_departures).toBe(6);
+    // A blank is "not set", not 0: Number(null) is 0, which would switch the
+    // whole card to hero-only.
+    expect(normaliseModernConfig({ max_departures: null }).max_departures).toBe(6);
+    expect(normaliseModernConfig({ max_departures: "" }).max_departures).toBe(6);
+  });
+
+  it("keeps a stop's own max_departures, clamped, and drops blanks", () => {
+    const cap = (v: unknown): unknown =>
+      normaliseModernConfig({ entities: [{ entity: "sensor.wl", max_departures: v }] }).entities[0]
+        ?.max_departures;
+    expect(cap(4)).toBe(4);
+    expect(cap(0)).toBe(0);
+    expect(cap(99)).toBe(20);
+    expect(cap(-3)).toBe(0);
+    expect(cap(2.4)).toBe(2);
+    expect(cap("5")).toBe(5);
+    // Blank and non-numeric mean "use the card value", never 0: Number(null)
+    // and Number("") are 0, and that would hide a list nobody meant to touch.
+    for (const blank of [undefined, null, "", "  ", "four", true, {}]) {
+      expect(cap(blank), JSON.stringify(blank) ?? "undefined").toBeUndefined();
+    }
+  });
+
+  it("leaves the key out of a stop that doesn't set it", () => {
+    const c = normaliseModernConfig({ entities: ["sensor.wl", { entity: "sensor.x" }] });
+    expect(c.entities.map((s) => "max_departures" in s)).toEqual([false, false]);
   });
 
   it("promotes the legacy flat entity shape into entities[0]", () => {

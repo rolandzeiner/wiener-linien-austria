@@ -606,11 +606,28 @@ export const cardStyles = css`
     background: color-mix(in srgb, var(--wl-accent) 12%, transparent);
     border-radius: var(--wl-radius-lg);
   }
+  /* One line: the time and the chevron never wrap. A flat wrapping row
+     broke from its end, so a late departure's second time pushed the
+     chevron alone onto a line of its own. Now only .hero-label wraps:
+     when the name and the pills don't fit beside each other, the pills
+     go under the name. A size container so the struck time can leave a
+     narrow entry (see .dep-time-planned); the card's own width says
+     little here, because the "Jetzt" column takes its share of it. */
   .hero-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    container: wlhero / inline-size;
+  }
+  /* Direction plus pills, filling whatever the badge, the time and the
+     chevron leave over. */
+  .hero-label {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
+    flex: 1 1 0;
     min-width: 0;
   }
   .hero-entry.expandable {
@@ -673,12 +690,15 @@ export const cardStyles = css`
     /* Single-line ellipsis. Long Wiener Linien direction names like
        "Floridsdorf, U-Bahn-Station" otherwise wrap onto a 2nd or 3rd
        line and inflate the hero's vertical footprint. min-width: 0 is
-       required for text-overflow: ellipsis to work inside flex. */
-    flex: 1 1 0;
-    /* A floor, not 0: on a half-width card a platform and a "nur
-       Fahrplan" pill squeezed the name down to two letters. With the
-       floor the pills wrap onto a second line first. */
-    min-width: min(8em, 100%);
+       required for text-overflow: ellipsis to work inside flex.
+
+       Basis auto, the name's own width: when the name and the pills
+       don't fit side by side, the pills wrap under the name before the
+       name loses a letter. (A flexible basis with an 8em floor did that
+       too, but held 8em even for a shorter name such as "Simmering",
+       so the row wrapped long before it was full.) */
+    flex: 1 1 auto;
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1797,16 +1817,18 @@ export const cardStyles = css`
   .dep-time-planned {
     text-decoration-thickness: 1.5px;
   }
-  .dep-time-clock.late {
-    color: var(--wl-error-text);
-    font-weight: 600;
-  }
-  /* On a narrow card the hero's struck time gives its room back; the
-     expected time stays, and so does the spoken delay. */
-  @container wlcard (inline-size < 360px) {
+  /* A narrow hero entry drops the struck time and gives its room to the
+     name; the expected time stays, and so does the spoken delay. 22em
+     holds the badge, a name of about ten letters, a platform pill, both
+     times and the chevron on one line. */
+  @container wlhero (inline-size < 22em) {
     .dep-time-planned {
       display: none;
     }
+  }
+  .dep-time-clock.late {
+    color: var(--wl-error-text);
+    font-weight: 600;
   }
 
   /* Empty / fallback states */

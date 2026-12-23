@@ -770,3 +770,130 @@ describe("flap station-band background options", () => {
     ]);
   });
 });
+
+describe("per-stop departure count (modern, Haltestellen tab)", () => {
+  const OTHER = "sensor.stephansplatz_abfahrten";
+  const TWO_STOPS: HomeAssistant = {
+    ...BUSY_STOP,
+    states: {
+      ...BUSY_STOP.states,
+      [OTHER]: {
+        entity_id: OTHER,
+        state: "2",
+        attributes: {
+          stop_name: "Stephansplatz",
+          departures: [
+            { line: "U1", direction: "H", towards: "Leopoldau", type: "ptMetro", countdown: 2 },
+          ],
+        },
+      },
+    },
+  };
+  const BASE = { type: "custom:wiener-linien-austria-card", max_departures: 6 };
+
+  async function mountCap(config: Record<string, unknown>) {
+    const el = await mount(MODERN, TWO_STOPS, { ...BASE, ...config });
+    let saved: Record<string, unknown> | undefined;
+    el.addEventListener("config-changed", (ev) => {
+      saved = (ev as CustomEvent<{ config: Record<string, unknown> }>).detail.config;
+    });
+    const rows = () => [...shadow(el).querySelectorAll<HTMLElement>(".wl-cap-row")];
+    const click = async (row: number, selector: string): Promise<void> => {
+      rows()[row]?.querySelector<HTMLButtonElement>(selector)?.click();
+      await el.updateComplete;
+    };
+    return { el, rows, click, saved: () => saved };
+  }
+
+  it("has no row on a one-stop card", async () => {
+    const { rows } = await mountCap({ entities: [{ entity: ENTITY }] });
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("keeps the row on a one-stop card whose stop still sets its own number", async () => {
+    const { rows } = await mountCap({ entities: [{ entity: ENTITY, max_departures: 2 }] });
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("shows the card value as placeholder while a stop inherits it", async () => {
+    const { rows } = await mountCap({ entities: [ENTITY, OTHER] });
+    expect(rows()).toHaveLength(2);
+    const input = rows()[0]!.querySelector<HTMLInputElement>("input")!;
+    expect(input.value).toBe("");
+    expect(input.placeholder).toBe("6");
+    // The reset button keeps its slot but is hidden until there is something
+    // to reset.
+    expect(rows()[0]!.querySelector(".wl-icon-btn")?.classList).toContain("wl-cap-reset--idle");
+  });
+
+  it("steps from the inherited value and writes only that stop", async () => {
+    const { click, saved } = await mountCap({ entities: [ENTITY, OTHER] });
+    await click(1, ".wl-step-btn:first-of-type");
+    expect(saved()?.["entities"]).toEqual([
+      { entity: ENTITY },
+      { entity: OTHER, max_departures: 5 },
+    ]);
+  });
+
+  it("stepping onto the card value clears the key instead of pinning it", async () => {
+    const { click, saved } = await mountCap({
+      entities: [{ entity: ENTITY, max_departures: 5 }, OTHER],
+    });
+    await click(0, ".wl-step-btn:last-of-type");
+    expect(saved()?.["entities"]).toEqual([{ entity: ENTITY }, { entity: OTHER }]);
+  });
+
+  it("the reset button removes the key", async () => {
+    const { rows, click, saved } = await mountCap({
+      entities: [{ entity: ENTITY, max_departures: 2 }, OTHER],
+    });
+    expect(rows()[0]!.querySelector(".wl-icon-btn")?.classList).not.toContain("wl-cap-reset--idle");
+    await click(0, ".wl-icon-btn");
+    expect(saved()?.["entities"]).toEqual([{ entity: ENTITY }, { entity: OTHER }]);
+  });
+
+  it("is greyed out and says why with the departure list off", async () => {
+    const { el, rows } = await mountCap({ entities: [ENTITY, OTHER], show_departures: false });
+    expect(rows()[0]!.querySelector("input")?.disabled).toBe(true);
+    expect(text(el)).toContain("Braucht „Abfahrtsliste anzeigen“.");
+  });
+
+  it("the Anzeige tab names how many stops set their own number", async () => {
+    const { el } = await mountCap({
+      entities: [{ entity: ENTITY, max_departures: 2 }, OTHER],
+    });
+    shadow(el).querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]?.click();
+    await el.updateComplete;
+    expect(shadow(el).querySelector(".wl-section-hint")?.textContent).toContain(
+      "6 Abfahrten · 1 Haltestelle abweichend",
+    );
+  });
+
+  it("counts only stops that really differ, and names them with the slider at 0", async () => {
+    const summary = async (config: Record<string, unknown>): Promise<string> => {
+      const { el } = await mountCap(config);
+      shadow(el).querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]?.click();
+      await el.updateComplete;
+      return shadow(el).querySelector(".wl-section-hint")?.textContent ?? "";
+    };
+    // Equal to the slider: differs from nothing.
+    expect(await summary({ entities: [{ entity: ENTITY, max_departures: 6 }, OTHER] })).toBe(
+      "Große Abfahrt · 6 Abfahrten · Zwischenstationen",
+    );
+    // Slider at 0: the one stop with a list is still named.
+    expect(
+      await summary({
+        max_departures: 0,
+        entities: [{ entity: ENTITY, max_departures: 3 }, OTHER],
+      }),
+    ).toBe("Große Abfahrt · Ohne Liste · 1 Haltestelle abweichend · Zwischenstationen");
+  });
+
+  it("the flap editor has no row, it keeps one card-wide max_rows", async () => {
+    const el = await mount(FLAP, TWO_STOPS, {
+      type: "custom:wiener-linien-austria-flap-card",
+      entities: [ENTITY, OTHER],
+    });
+    expect(shadow(el).querySelectorAll(".wl-cap-row")).toHaveLength(0);
+  });
+});
