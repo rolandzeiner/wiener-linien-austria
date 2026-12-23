@@ -98,7 +98,7 @@ Copy `custom_components/wiener_linien_austria/` into your Home Assistant config'
 
 ```bash
 # Python
-pytest tests/ -v
+pytest tests/ -v -n 4
 python scripts/check_module_coverage.py   # the per-module floor, reads coverage.json
 mypy --strict --ignore-missing-imports custom_components/wiener_linien_austria
 ruff check .
