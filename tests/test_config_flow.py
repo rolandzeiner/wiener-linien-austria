@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import aiohttp
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -214,6 +215,40 @@ async def test_reconfigure_after_options_save_wins(
     assert reload.call_count == 1
     assert CONF_SCAN_INTERVAL not in entry.options
     assert entry.runtime_data.scan_interval == timedelta(seconds=30)
+
+
+@pytest.mark.parametrize("setup_failed", [False, True])
+async def test_reconfigure_reloads_once(
+    hass: HomeAssistant, mock_fetch, setup_failed: bool
+) -> None:
+    """New settings take effect at once, also when the setup had failed on the old.
+
+    The update listener exists only after a successful setup. A flow that
+    relies on it alone says "successful" while the entry stays dead.
+    """
+    entry = make_entry()
+    await async_setup_entry_and_wait(hass, entry)
+    if setup_failed:
+        with patch(
+            "custom_components.wiener_linien_austria.async_setup_entry",
+            return_value=False,
+        ):
+            await hass.config_entries.async_reload(entry.entry_id)
+        assert entry.state is ConfigEntryState.SETUP_ERROR
+
+    flow = await entry.start_reconfigure_flow(hass)
+
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {CONF_LINES: ["U1|R"], CONF_SCAN_INTERVAL: 60}
+        )
+        await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert reload.call_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data[CONF_LINES] == ["U1|R"]
 
 
 async def test_reconfigure_does_not_depend_on_the_unique_id(
