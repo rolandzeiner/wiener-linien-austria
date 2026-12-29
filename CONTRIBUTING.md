@@ -42,10 +42,10 @@ Every change has to respect both, and conflating them has shipped a broken relea
 | **Runtime**: what we develop and test on | 3.14 | `validate.yml` `tests` job, your local venv |
 | **Floor**: the oldest Python we must still run on | 3.13 | `pyproject.toml` `[tool.ruff] target-version`, the `compile-floor-python` CI job |
 
-The floor is whatever `hacs.json`'s `homeassistant` value requires. HA 2025.6.0 declares `REQUIRED_PYTHON_VER = (3, 13, …)`, which you can check rather than remember:
+The floor is whatever `hacs.json`'s `homeassistant` value requires. HA 2025.11.0 declares `REQUIRED_PYTHON_VER = (3, 13, …)`, which you can check rather than remember:
 
 ```bash
-gh api "repos/home-assistant/core/contents/homeassistant/const.py?ref=2025.6.0" \
+gh api "repos/home-assistant/core/contents/homeassistant/const.py?ref=2025.11.0" \
   --jq .content | base64 -d | grep REQUIRED_PYTHON_VER
 ```
 

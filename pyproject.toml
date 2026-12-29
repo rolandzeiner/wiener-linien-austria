@@ -4,7 +4,7 @@
 
 [tool.ruff]
 # MUST track the OLDEST Python we support, not the one CI runs. `hacs.json`
-# promises Home Assistant >= 2025.6.0, which runs on Python 3.13. Setting this
+# promises Home Assistant >= 2025.11.0, which runs on Python 3.13. Setting this
 # to the CI interpreter (3.14) authorises ruff to emit syntax those users
 # cannot parse, and then declines to flag it — that shipped in v1.7.1 as
 # PEP 758 unparenthesized `except A, B:` in 11 places, a hard SyntaxError on
@@ -12,11 +12,9 @@
 # so nothing in the gate could see it. Raise this only together with the
 # `homeassistant` floor in `hacs.json` and the `compile-floor-python` job.
 #
-# Raised py312 -> py313 in v2.0.0 alongside the 2025.1.0 -> 2025.6.0 floor
-# bump. 2025.6.0 is the release that introduced config subentries, so the
-# floor buys the option on that shape without spending a second breaking
-# bump later; 2025.3.0 would have been enough for
-# `AddConfigEntryEntitiesCallback` alone.
+# The floor is 2025.11.0 because the config flow calls
+# `ConfigFlow.async_update_and_abort`, which first shipped there: on anything
+# older, Reconfigure ends in an AttributeError.
 target-version = "py313"
 line-length = 88
 

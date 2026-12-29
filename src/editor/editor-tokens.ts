@@ -7,9 +7,8 @@
 // without touching ours), so each is derived from a real HA token with
 // `color-mix()` instead.
 //
-// `color-mix()` is Baseline since 2023 — comfortably below the repo's
-// `hacs.json` floor of HA 2025.1.0, whose bundled Chromium/WebKit targets all
-// support it. No fallback needed.
+// `color-mix()` is Baseline since 2023, comfortably older than the HA floor
+// in `hacs.json`. No fallback needed.
 //
 // Why these three exist at all:
 //   --wl-sunken  inset panel behind the selected header slot and empty states;
