@@ -1,6 +1,4 @@
 # Config home for ruff, mypy, and coverage. Pytest config stays in pytest.ini.
-# Pre-commit and CI may still pass equivalent CLI flags — they are now
-# redundant with this file but harmless. Trim them as confidence grows.
 
 [tool.ruff]
 # MUST track the OLDEST Python we support, not the one CI runs. `hacs.json`
@@ -16,21 +14,12 @@
 target-version = "py313"
 line-length = 88
 
-# Ruff's default is `E4,E7,E9,F` — pyflakes plus a slice of pycodestyle, and
-# nothing else. The tree turned out to be clean under most of what was
-# missing (isort, pyupgrade, bugbear, flake8-comprehensions, pathlib,
-# logging, return, and a dozen more all reported ZERO violations before this
-# block existed), so the list below is close to free: it locks in a standard
-# the code already met rather than imposing a new one.
-#
-# The tell that it should have existed all along: seven `# noqa: BLE001`
-# directives were sitting in __init__.py, batch.py, card_registration.py and
-# static.py suppressing a rule that had never been enabled. They were dead
-# text. `BLE` below makes each of those broad-except decisions an enforced,
-# deliberate one, and `RUF100` stops the next dead directive going unnoticed.
+# An explicit list, so a ruff upgrade can't change what is checked. `BLE`
+# makes each broad except a deliberate, marked one, and `RUF100` reports a
+# noqa that no longer suppresses anything.
 [tool.ruff.lint]
 select = [
-    "E4", "E7", "E9", "F",  # ruff's default set, kept explicit
+    "E4", "E7", "E9", "F",  # pyflakes and the pycodestyle errors
     "I",                    # isort
     "UP",                   # pyupgrade — safe ONLY while target-version is
                             # the support floor; see the note above it
@@ -56,23 +45,21 @@ select = [
 allowed-confusables = ["×", "–"]
 
 # Deliberately NOT selected, so nobody has to re-derive this:
-#   S    (bandit)       572 hits, almost all `assert` in tests. Per-file-ignore
+#   S    (bandit)       Almost all `assert` in tests. Per-file-ignore
 #                       gymnastics for zero security value — this component has
 #                       no auth surface.
-#   COM  (commas)       262 hits, and ruff's own docs say COM conflicts with
+#   COM  (commas)       ruff's own docs say COM conflicts with
 #                       `ruff format`. Never both.
-#   D    (pydocstyle)   55 hits. The docstrings here are deliberately prose-heavy
-#                       and D205/D401 would fight about 30 good ones.
-#   PL   (pylint)       113 hits, 67 of them PLR2004 magic-value and 36 PLC0415
-#                       import-outside-top-level — every one of the latter a
-#                       deliberate lazy import.
+#   D    (pydocstyle)   The docstrings here are deliberately prose-heavy
+#                       and D205/D401 would fight the good ones.
+#   PL   (pylint)       Mostly PLR2004 magic-value and PLC0415
+#                       import-outside-top-level, the latter all
+#                       deliberate lazy imports.
 #   TC, ARG, TRY, EM    Each needs a judgement pass; none is a correctness rule.
 
 [tool.ruff.lint.per-file-ignores]
-# 52 of the 56 SLF hits are tests reaching into coordinator internals, which
-# is what a test for a memoisation cache is supposed to do. The 4 in
-# production were the real finding and are fixed (see
-# `WienerLinienAustriaCoordinator.cached_attrs`).
+# Tests reach into coordinator internals on purpose, e.g. for the attribute
+# cache.
 "tests/*" = ["SLF"]
 # `check_module_coverage.py` is a console script whose entire output contract
 # is stdout/stderr — T201 is asking it to stop being one. The rule stays on
@@ -95,14 +82,6 @@ files = ["custom_components/wiener_linien_austria"]
 [[tool.mypy.overrides]]
 module = "voluptuous.*"
 follow_imports = "skip"
-
-# Home Assistant 2026.10 moved `BinarySensorDeviceClass` into `const.py` and
-# re-imports it without `__all__`, which strict mypy does not count as exported.
-# `binary_sensor.const` does not exist before 2026.10, so the import has to keep
-# pointing at the package.
-[[tool.mypy.overrides]]
-module = "homeassistant.components.binary_sensor"
-implicit_reexport = true
 
 [tool.coverage.run]
 source = ["custom_components/wiener_linien_austria"]

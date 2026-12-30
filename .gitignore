@@ -1,7 +1,4 @@
-# Unified .gitignore for the *-austria HACS portfolio (6 integrations,
-# all Lit 3 + TypeScript card + HA Python integration).
-# Reviewed 2026-05-08 — composed from the union of all 6 existing files,
-# de-duplicated, with per-repo paths replaced by globbed equivalents.
+# Shared .gitignore of the *-austria HACS repos.
 
 # ───────────────────────────────────────────────────────────────────
 # Python
@@ -24,9 +21,7 @@ coverage.xml
 coverage.json
 htmlcov/
 .tox/
-# Vitest coverage output (npm run test:coverage). Also excluded from
-# scripts/dev-push.sh — .gitignore does not filter rsync, so anything
-# dropped in the tree can otherwise ship to the live HA box.
+# Vitest coverage output (npm run test:coverage).
 coverage/
 
 # Build / dist / packaging
@@ -44,9 +39,8 @@ env/
 ENV/
 .python-version
 .HA_VERSION
-# uv lockfile — local-dev artifact only. CI installs from
-# requirements_test.txt (pip), not uv. Committing it would tie all
-# contributors to uv and produce a noisy diff on every dep sync.
+# uv lockfile: local only. CI resolves requirements_test.txt afresh and
+# never reads it.
 uv.lock
 
 # ───────────────────────────────────────────────────────────────────
@@ -143,15 +137,8 @@ config/
 # `scripts/*` ignores everything in scripts/ by default; anything the build
 # actually needs has to be un-ignored below, or `npm run build` fails on a
 # fresh clone and in CI while still working on the machine that wrote it.
-# (The MDI name extractor this block used to un-ignore went away with the v2
-# editor rewrite; its exception went with it.)
-#
-# The same trap caught `check_module_coverage.py`: it was written, wired into
-# `validate.yml`, documented in CONTRIBUTING and cited in quality_scale.yaml —
-# and never committed, so the per-module coverage gate passed locally and the
-# CI step failed with "can't open file". Anything a workflow step invokes or the
-# type-check reads (the plugin's .d.mts) has to be named here, not just
-# anything the build needs.
+# Anything a workflow step invokes or the type-check reads (the plugin's
+# .d.mts) has to be named here as well.
 # ───────────────────────────────────────────────────────────────────
 scripts/*
 !scripts/strip-css-comments.mjs
