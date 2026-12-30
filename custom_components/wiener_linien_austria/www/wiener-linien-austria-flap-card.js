@@ -1650,19 +1650,10 @@ color: var(--flap-cream-lo);
 text-align: center;
 overflow-wrap: anywhere;
 }
-.flap-panel:has(.flap-foot) {
-padding-bottom: 12px;
-}
 .flap--no-housing.flap {
 background: transparent;
 padding: 0;
 box-shadow: none;
-}
-.flap--no-housing .flap-header {
-border-radius: 4px 4px 0 0;
-}
-.flap--no-housing > .flap-panel:first-of-type {
-border-radius: 4px;
 }
 .flap-panel {
 background: var(--flap-bg);

@@ -215,7 +215,7 @@ export class WienerLinienAustriaFlapCard extends LitElement {
     // card instead of a silently empty board — an empty board is
     // indistinguishable from "no departures right now". Per-entry reasons
     // are already in the console via normaliseStopEntry. Mirrors the
-    // modern card, which has always failed loudly here.
+    // modern card.
     const rawCount = Array.isArray(config.entities)
       ? config.entities.length
       : typeof config.entity === "string" && config.entity
@@ -571,7 +571,7 @@ export class WienerLinienAustriaFlapCard extends LitElement {
     const serverTime = firstAttrs.server_time;
     // The palette is the one card-wide value that must NOT come from the
     // first stop alone. This board renders rows from every configured
-    // stop, and as of v2.0.0 each sensor publishes only the lines it can
+    // stop, and each sensor publishes only the lines it can
     // be asked to colour — so stop #1's map does not necessarily cover
     // stop #2's lines, and a line missing from it falls through to the
     // neutral fallback rather than its GTFS colour. Merge across all of
@@ -598,11 +598,7 @@ export class WienerLinienAustriaFlapCard extends LitElement {
       "flap--has-platform": hasAnyPlatform,
       "flap--light": isLightTheme,
       // show_line_column — flap-card semantics: the line column is a whole
-      // column of the board, not a per-row pill. v1 called this `line_pill`,
-      // which was retro's key for an unrelated effect
-      // (retro renders the line as a pill; flap has no LED voice to
-      // pill against, so the equivalent presentation tweak is column
-      // suppression — useful on single-line setups).
+      // column of the board, not a per-row pill.
       "flap--no-line": !cfg.show_line_column,
       // housing — when off, drop the cabinet surround so the panel
       // sits flush. Default on, so existing dashboards keep the
@@ -699,7 +695,7 @@ export class WienerLinienAustriaFlapCard extends LitElement {
    *                              regardless of which line is dominant.
    *
    *  Returns a `styleMap`-compatible object. WL-orange is the ultimate
-   *  fallback so a fresh entry without sensor data ever renders blank.
+   *  fallback so a fresh entry without sensor data never renders blank.
    */
   private _resolveStationHeaderStyle(
     bg: NormalisedFlapConfig["station_bg"],
@@ -735,9 +731,7 @@ export class WienerLinienAustriaFlapCard extends LitElement {
     // line tiles, MIN caption, column captions and pictogram glyphs
     // are all painted with --flap-on-color-fg (cream-hi). Same
     // reasoning as `.flap-tile--color` in the line cell render: one
-    // material across all coloured surfaces. Cream-hi keeps AAA
-    // contrast on WL line colours (red U1, orange U3, purple U2,
-    // green U4, brown U6, blue U-Bahn fallback).
+    // material across all coloured surfaces.
     return { background, color: "var(--flap-on-color-fg)" };
   }
 
@@ -798,7 +792,7 @@ export class WienerLinienAustriaFlapCard extends LitElement {
     // The board is one outer CSS grid; the colheader + each row are
     // subgrids that inherit its column tracks. That's how each caption
     // stays pinned to its column — auto-sized tracks across independent
-    // grids resolve independently, so the pre-subgrid layout drifted
+    // grids resolve independently, so separate grids would drift
     // whenever line/dest content widths changed.
     // The STEP-FREE marker shares the dest column header span with the
     // DIRECTION label (justify-content: space-between in CSS) rather
@@ -810,8 +804,8 @@ export class WienerLinienAustriaFlapCard extends LitElement {
     // width (tile-strip + gap + pictogram tile), so STUFENLOS lands
     // at the pictogram's right edge instead of the stretched 1fr
     // column edge — pixel-aligning the caption with what it describes.
-    // role="list" + role="listitem" preserve the list semantics that
-    // the dropped <ul>/<li> pair was carrying.
+    // role="list" + role="listitem" give the list semantics without
+    // <ul>/<li>.
     const tileW = TILE_W_BY_SIZE[this._config?.size ?? "regular"];
     const destStripPx = maxDestLen * tileW + Math.max(0, maxDestLen - 1) * TILE_GAP_PX;
     const destContentPx = showAccessibility
@@ -1255,12 +1249,9 @@ export class WienerLinienAustriaFlapCard extends LitElement {
       color: var(--flap-cream);
       box-sizing: border-box;
     }
-    /* WL orange station header band — sits inside the housing, top
-       corners rounded to match the housing's inner radius. Station
-       name centred, clock right-aligned. Same Solari font for the
-       clock so it ties typographically into the board below.
-       This is NOT the retro card's station-header strip; it's the
-       flap card's own header, intentionally just the orange band. */
+    /* WL orange station header band inside the housing, top corners rounded
+       to its inner radius, station name centred. Not the signage strip above
+       it (.retro-station-header). */
     .flap-header {
       background: var(--wl-orange);
       color: var(--flap-header-fg);
@@ -1312,30 +1303,12 @@ export class WienerLinienAustriaFlapCard extends LitElement {
       text-align: center;
       overflow-wrap: anywhere;
     }
-    /* When the footer is present, keep the panel's bottom padding at
-       12 px — slightly less than the top margin (14 px) for optical
-       centring: small caps render top-heavy because their x-height
-       pulls the visual centre below the geometric one, so symmetric
-       padding would LOOK bottom-heavy. :has() keeps the rows-only
-       layout (no footer rendered) at the default 12 px. */
-    .flap-panel:has(.flap-foot) {
-      padding-bottom: 12px;
-    }
     /* housing off — drop the cabinet surround (bg, padding, bevel,
-       drop shadow). The panel sits flush with the dashboard.
-       .flap-header loses its rounded top corners with the surrounding
-       padding gone, so we re-pin them here so the band still reads as
-       a contained band rather than a bleeding rectangle. */
+       drop shadow). The panel sits flush with the dashboard. */
     .flap--no-housing.flap {
       background: transparent;
       padding: 0;
       box-shadow: none;
-    }
-    .flap--no-housing .flap-header {
-      border-radius: 4px 4px 0 0;
-    }
-    .flap--no-housing > .flap-panel:first-of-type {
-      border-radius: 4px;
     }
     .flap-panel {
       background: var(--flap-bg);
@@ -1356,9 +1329,7 @@ export class WienerLinienAustriaFlapCard extends LitElement {
     /* Board layout — single CSS grid containing the optional column
        header + every row. The header and rows are subgrids that
        inherit the board's column tracks, so the "GLEIS" caption
-       aligns to the platform column by construction (vs the
-       pre-subgrid version where each row was its own grid and the
-       auto-track widths drifted independently). */
+       aligns to the platform column by construction. */
     .flap-board {
       display: grid;
       grid-template-columns: auto 1fr auto;
@@ -1418,12 +1389,8 @@ export class WienerLinienAustriaFlapCard extends LitElement {
       overflow: hidden;
     }
     .flap-colheader__step-free {
-      /* Sits at the right edge of the dest column via the parent's
-         space-between. The wheelchair pictogram lives inside
-         .flap-cell--dest at varying x (its position depends on
-         maxDestLen), so the caption can't be pixel-pinned to the
-         pictogram; instead it labels the column as a whole, matching
-         how GLEIS labels the platform column. */
+      /* Right edge of the dest header, whose width is capped to the tiles
+         plus the pictogram, so the caption ends where the pictogram does. */
       text-align: end;
     }
     .flap-colheader__cd {
@@ -1756,14 +1723,14 @@ export class WienerLinienAustriaFlapCard extends LitElement {
       }
     }
 
-    /* Empty state — body cream so the board stays one cohesive
-       cream-on-dark material when no departures are flowing. */
     /* The warning keeps HA's own colours on purpose: it is a config
        error, not a flap tile. */
     .flap-missing {
       display: block;
       margin: 2px 0 8px;
     }
+    /* Empty state — body cream so the board stays one cohesive
+       cream-on-dark material when no departures are flowing. */
     .flap-empty {
       text-align: center;
       padding: 24px 0;
@@ -1819,9 +1786,8 @@ export class WienerLinienAustriaFlapCard extends LitElement {
 
     /* ====================================================================
        Station-header strip (signage homage above the WL-orange band).
-       Reuses the retro card's helpers from utils/retro-station-icons.ts
-       — same .retro-station-header__* classes emitted by those
-       helpers — but recoloured for the flap card's warm-cream palette
+       Rendered by renderStationHeader() in utils/station-header.ts, shared
+       with the retro card, but recoloured for the flap card's warm-cream palette
        so chips + amenity tiles read as flap-pocket material rather
        than as bright-white signage chips. Each card's static-styles
        block is shadow-DOM scoped, so the two cards' CSS for the same
