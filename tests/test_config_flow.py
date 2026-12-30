@@ -93,7 +93,7 @@ async def test_full_flow_creates_entry(hass: HomeAssistant, mock_fetch) -> None:
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "select_lines"
 
-    # Step 2: accept defaults — config flow now writes (line, direction)
+    # Step 2: accept defaults — the config flow writes (line, direction)
     # pair keys, not (line, direction, towards) triples.
     lines_default = ["U1|H", "U1|R"]
     result = await hass.config_entries.flow.async_configure(
@@ -714,8 +714,8 @@ def test_static_catalogue_index_by_rbl_caches() -> None:
 
 # ---------------------------------------------------------------------------
 # Repairs issue surfacing when the catalogue load fails inside select_lines.
-# The pre-fix fallback was silent — picker just lost any off-service lines
-# (nightlines during the day) with no user-visible signal.
+# Without it the picker just loses any off-service lines (nightlines during
+# the day) with no user-visible signal.
 # ---------------------------------------------------------------------------
 
 
@@ -891,9 +891,8 @@ async def test_picker_is_alphabetical_when_home_is_far_away(
 ) -> None:
     """A home location outside the network still gets the full catalogue.
 
-    This is the case that motivated the design: an install 37 km from the
-    nearest stop got nothing from a radius-gated suggestion list, but the
-    dropdown is equally usable at any distance.
+    A radius-gated suggestion list would offer nothing here; the dropdown is
+    equally usable at any distance.
     """
     _set_home(hass, 47.0707, 15.4395)  # Graz — 145 km out
 
@@ -930,7 +929,7 @@ async def test_picking_a_stop_goes_straight_to_lines(
 async def test_typed_text_with_several_matches_shows_the_shortlist(
     hass: HomeAssistant,
 ) -> None:
-    """Ambiguous free text falls through to the match list, as before."""
+    """Ambiguous free text falls through to the match list."""
     result = await _start_stop_flow(hass)
     # "gasse" hits Taubstummengasse, Lafitegasse-style names — several stops.
     result = await hass.config_entries.flow.async_configure(
@@ -1027,6 +1026,17 @@ async def test_typed_text_too_short_is_rejected(hass: HomeAssistant) -> None:
         result["flow_id"], {CONF_DIVA: "a"}
     )
     assert result["errors"][CONF_DIVA] == "query_too_short"
+
+
+async def test_typed_text_too_long_is_not_searched(hass: HomeAssistant) -> None:
+    """A pasted wall of text matches no stop, and isn't scanned for either."""
+    result = await _start_stop_flow(hass)
+    with patch.object(StaticCatalogue, "search") as search:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_DIVA: "Stephansplatz " * 8}
+        )
+    search.assert_not_called()
+    assert result["errors"][CONF_DIVA] == "no_matches"
 
 
 async def test_custom_value_is_enabled_on_the_picker(hass: HomeAssistant) -> None:
