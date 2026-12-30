@@ -23,7 +23,12 @@ import {
 } from "./utils/config.js";
 import { filterDepartures, stubDirection } from "./utils/departures.js";
 import { deriveRetroView, retroEmptyStateKey, tickerSteps } from "./utils/retro-view.js";
-import { allDisconnected, findWienerLinienEntities } from "./utils/entities.js";
+import {
+  allDisconnected,
+  findWienerLinienEntities,
+  isStopSensor,
+  stubStop,
+} from "./utils/entities.js";
 import type { LineColorsMap } from "./types.js";
 import { registerWlFonts } from "./font-face.js";
 import { renderStationHeader } from "./utils/station-header.js";
@@ -81,13 +86,10 @@ const MESSAGE_TICKER_RACE_DEFER_MS = 20_000;
       name: "Wiener Linien Austria — Retro",
       description: pickerText("picker_retro"),
       preview: true,
-      // HA 2026.6 entity-first picker: only suggest this card for
-      // sensors owned by this integration. Older HA ignores the key.
+      // HA 2026.6 entity-first picker: only suggest this card for the
+      // integration's stop sensors. Older HA ignores the key.
       getEntitySuggestion: (hass: HomeAssistant, entityId: string) => {
-        if (!entityId.startsWith("sensor.")) return null;
-        if (hass?.entities?.[entityId]?.platform !== "wiener_linien_austria") {
-          return null;
-        }
+        if (!isStopSensor(hass, entityId)) return null;
         return {
           config: {
             type: "custom:wiener-linien-austria-retro-card",
@@ -130,9 +132,9 @@ export class WienerLinienAustriaRetroCard extends LitElement {
   // Currently displayed countdown digit (3, 2, or 1) — null when not in
   // the countdown phase. Reactive so the digit overlay re-renders.
   @state() private _countdownDigit: 1 | 2 | 3 | null = null;
-  // Winner of the most recently completed race ("A" = top row, "B" =
-  // bottom row). Drives the circular winner badge on the victory
-  // overlay. null while idle or during the first race ever.
+  // Winner of the current or last race ("A" = top row, "B" = bottom row),
+  // known once the race is rolled. Drives the circular winner badge on the
+  // victory overlay. null until the first race.
   @state() private _raceWinner: Racer | null = null;
   // Message-ticker state. `_tickerActive` drives the marquee overlay;
   // `_tickerTimer` is the single repeating scheduler handle (cleared on
@@ -270,9 +272,8 @@ export class WienerLinienAustriaRetroCard extends LitElement {
   // getStubConfig must NOT include `type:` — HA prepends it. Returning
   // Record<string, unknown> sidesteps the WienerLinienRetroCardConfig
   // contract which marks `type` as required.
-  public static getStubConfig(hass: HomeAssistant): Record<string, unknown> {
-    const entities = findWienerLinienEntities(hass);
-    const first = entities[0] || "";
+  public static getStubConfig(hass: HomeAssistant, unused: string[] = []): Record<string, unknown> {
+    const first = stubStop(hass, unused) ?? "";
     // Default direction: prefer whichever side has departures right now so
     // the Lovelace preview renders with data instead of an empty LED board.
     const direction = stubDirection(hass?.states?.[first]?.attributes?.departures);
@@ -590,12 +591,9 @@ export class WienerLinienAustriaRetroCard extends LitElement {
   // Via / over alternation
   // ------------------------------------------------------------------
 
-  /** Arm the via-tick interval only when at least one visible row
-   *  actually carries `via`. _viaPhase is in shouldUpdate's change-key
-   *  list, so an always-on tick would re-render every retro card on
-   *  every dashboard every VIA_TICK_MS — a non-trivial cost when
-   *  multiplied across the board. Re-evaluated on hass / config tick
-   *  via _evaluateViaTimer. */
+  /** Arm the via-tick interval. `updated()` calls this only while a visible
+   *  row carries `via`: an always-on tick would re-render every retro card
+   *  every VIA_TICK_MS. */
   private _armViaTimer(): void {
     if (this._viaTimer !== null) return;
     this._viaTimer = setInterval(() => {
@@ -1153,17 +1151,13 @@ export class WienerLinienAustriaRetroCard extends LitElement {
     const towards = d.towards || "";
     const via = typeof d.via === "string" && d.via.trim() ? d.via.trim() : null;
     const rowLabel = this._rowLabel(d, line, towards, via);
-    // Resolve the line's WL palette through the same precedence ladder
-    // chips use elsewhere: GTFS routes.txt first, then the nightline
-    // override, then a CSS-var fallback that doesn't read well on the
-    // LED panel. Unknown lines fall back to amber for the stripe (so
-    // it still looks at home on the board) and to white text on amber-
-    // glow-substrate for the pill (the LED-amber gloss would dissolve
-    // the digit). The resolved palette feeds two opt-in Tweaks:
+    // Resolve the line's palette with `chipPalette` (nightline rule, then
+    // GTFS). Unknown lines get amber for the stripe and black on amber for
+    // the pill. The resolved palette feeds two opt-in Tweaks:
     //   --retro-line-color — pill background AND stripe colour.
     //   --retro-line-fg    — pill foreground.
     // Both Tweaks default off; without them the line code renders as
-    // plain amber text and the row matches the pre-Tweak look.
+    // plain amber text.
     const palette = chipPalette(line, {}, lineColors);
     const hasResolvedColor = palette.background !== "var(--primary-color)";
     const stripeColor = hasResolvedColor ? palette.background : "var(--led-amber)";
@@ -1526,15 +1520,8 @@ export class WienerLinienAustriaRetroCard extends LitElement {
     .retro-row {
       display: grid;
       grid-template-columns: 2.5em 1fr auto;
-      /* Baseline alignment — not center. Both grid cells render the
-         same uppercase WL Mono at the same font-size, so aligning by
-         alphabetic baseline makes the cap-tops line up automatically
-         (by construction, not by tuning). Center alignment used to
-         centre the cells' BOXES, but WL Mono's uppercase glyphs sit
-         in the upper-middle of their line-box — so identical boxes
-         centred geometrically still showed mismatched visible ink.
-         Baseline alignment retires both empirical translateY hacks
-         that used to live on the pill and its inner label. */
+      /* Baseline, not center: both cells use the same font at the same
+         size, so their cap-tops line up by construction. */
       align-items: baseline;
       gap: 12px;
       white-space: nowrap;
@@ -1543,34 +1530,18 @@ export class WienerLinienAustriaRetroCard extends LitElement {
       position: relative;
     }
     .retro-line {
-      /* Default (no Tweak): plain amber text, left-aligned. The pill
-         layout below kicks in only under .retro--line-pill so the
-         pre-Tweak look is byte-identical. Center alignment matches
-         the row's align-items: center so the line cell vertically
-         lines up with the destination text and countdown digits. */
+      /* Default: plain amber text, left-aligned. The pill layout below
+         applies only under .retro--line-pill. */
       font-weight: 400;
       text-align: left;
       transition: opacity 0.15s ease-out;
     }
     /* Line-pill Tweak — render the line code inside a filled rounded
        rectangle using --retro-line-color (resolved per row in JS).
-       Structural decisions (NOT empirical magic numbers — see below
-       for the history):
-       1. align-items: baseline (inherited from .retro-row). Pill text
-          shares its baseline with the destination text in the next
-          grid cell; same font + same size means cap-tops line up by
-          construction. No translateY needed.
-       2. NO fixed height. Pill grows from symmetric em padding
-          around its inner label, so the visual capsule is always
-          centred top-to-bottom on the text. Previous height: 1em
-          made the pill BOX drift relative to its visible glyph,
-          which every per-em translateY hack was empirically fighting.
-       3. NO transform optical-nudge. Earlier passes tried -0.05em,
-          0, +0.03em on the pill and -0.04em, 0, +0.08em on the
-          label; baseline alignment retires all of them.
-       Padding 0.08em block / 0.4em inline is the design spec; em
-       sizing lets medium / small variants inherit proportions
-       automatically. */
+       The pill shares the row's baseline, has no fixed height (it grows
+       from em padding around the label) and needs no transform. Padding
+       0.08em block / 0.4em inline is the design spec; em sizing lets the
+       medium / small variants inherit proportions automatically. */
     .retro--line-pill .retro-line {
       display: inline-flex;
       align-items: baseline;
@@ -1587,13 +1558,8 @@ export class WienerLinienAustriaRetroCard extends LitElement {
       box-shadow: 0 0 6px var(--retro-line-color, rgb(var(--led-glow-rgb) / 0.4));
     }
     .retro--line-pill .retro-line__label {
-      /* Kept as a render-time wrapper so the markup stays uniform
-         across pill and non-pill modes (the renderer always emits
-         the span — keying off it from --race-victory or future
-         tweaks stays cheap). inline-block makes the span a valid
-         transform target if a future tweak needs one; currently no
-         transform is applied because baseline alignment on the
-         grid row handles centring structurally. */
+      /* Always rendered, so the markup is the same with and without the
+         pill. */
       display: inline-block;
     }
     .retro-dest {
@@ -1661,21 +1627,15 @@ export class WienerLinienAustriaRetroCard extends LitElement {
       align-items: center;
       justify-content: center;
       /* Sized slightly smaller than 1em so the icon sits comfortably
-         inside the row's line-height: 1 box with the row centred —
-         a full-em icon was clipping at the bottom under the previous
-         overflow:hidden + baseline-translate combo on smaller sizes. */
+         inside the row's line-height: 1 box with the row centred. */
       --mdc-icon-size: 0.9em;
       width: 0.9em;
       height: 0.9em;
       color: inherit;
       filter: var(--led-glow-filter);
-      /* Optical-centre correction. WL Mono is a Courier-derived face
-         with a tall ascender / shallow descender, so uppercase glyphs
-         (SIMMERING) sit in the upper-middle of their line-box. An
-         icon centred in the line-box geometrically ends up visibly
-         above the cap-height of the text next to it. Nudging the
-         icon down ~0.12em lands its visual centre on the cap-height
-         centre of the adjacent SIMMERING glyphs. */
+      /* Optical-centre correction: WL Mono's capitals sit about 0.1em below
+         the middle of their line box, so a centred icon looks too high.
+         0.12em lines the two up. */
       transform: translateY(0.12em);
     }
     .retro-cd {
@@ -1762,10 +1722,7 @@ export class WienerLinienAustriaRetroCard extends LitElement {
     /* Wheelchair race — the motion itself has no CSS: utils/race.ts
        samples each racer's path and the card plays it through
        Element.animate() (see _playRaceAnimations). This block only
-       carries the staging that animation needs. The previous
-       @keyframes lived here, pinned at 0/25/50/75/100%, and that fixed
-       grid is exactly what made the motion lurch — unequal distances
-       forced into equal slices of the run. */
+       carries the staging that animation needs. */
     @media (prefers-reduced-motion: no-preference) {
       /* LED prep: countdown, racing, and the photo-finish freeze all
          share the same row-clearing + overflow-visible setup. */
@@ -2035,7 +1992,7 @@ export class WienerLinienAustriaRetroCard extends LitElement {
       top: 50%;
       left: 50%;
       z-index: 22;
-      /* +10% over the previous 41cqmin / 82px / 172px sizing so the
+      /* Sized so the
          trophy + lane number have more breathing room inside the LED
          ring without crowding the embossed numerals. */
       width: 45cqmin;
@@ -2086,7 +2043,7 @@ export class WienerLinienAustriaRetroCard extends LitElement {
       text-align: center;
       font-family: "Arial Black", "Helvetica Neue", Helvetica, Arial, sans-serif;
       font-weight: 900;
-      /* -10% from the previous 22cqmin so the digit sits inside the
+      /* Sized so the digit sits inside the
          cup bowl rather than overflowing onto the trophy stem. */
       font-size: 20cqmin;
       line-height: 1;
@@ -2099,9 +2056,8 @@ export class WienerLinienAustriaRetroCard extends LitElement {
       --mdc-icon-size: 51cqmin;
     }
     .retro--size-small .retro-winner-num {
-      /* -10% from the previous 19cqmin, same rationale as base. */
       font-size: 17cqmin;
-      /* On small the badge hits its 82px min-width while the trophy
+      /* On small the badge hits its 90px min-width while the trophy
          icon scales down independently — so the cup ends up a touch
          higher in the badge than on regular/medium. Nudge the number
          up the same amount so it lands on the cup body, not below it. */
@@ -2146,8 +2102,8 @@ export class WienerLinienAustriaRetroCard extends LitElement {
       color: var(--led-amber);
       text-shadow: var(--led-glow);
       transition: opacity 0.4s ease-out;
-      /* Position context for the dotted-divider pseudo. The previous
-         border-left: 1px hairline read as a CSS edge, not LED material.
+      /* Position context for the dotted-divider pseudo. A
+         border-left hairline would read as a CSS edge, not LED material.
          A 2 px-wide column painted with the same substrate radial-
          gradient as the panel renders the divider as missing pixels —
          i.e. an unlit column on the dot-matrix. Pitch + dot size + dot
@@ -2290,8 +2246,7 @@ export class WienerLinienAustriaRetroCard extends LitElement {
        hardcoded (#000 / #fff) on purpose: the original signage is
        intentionally black-and-white, the same authenticity rule the
        .retro-station rule above follows. Spacing flows through HA
-       Design System tokens with px fallbacks per
-       ha-portfolio-design (§ 4). */
+       Design System tokens with px fallbacks. */
     .retro-station-header {
       display: flex;
       align-items: center;
@@ -2309,7 +2264,7 @@ export class WienerLinienAustriaRetroCard extends LitElement {
                    BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
                    Arial, sans-serif;
       font-weight: 700;
-      /* 1.1em (up from 1em): more device pixels per glyph is the only
+      /* 1.1em: more device pixels per glyph is the only
          lever that genuinely de-steps the small condensed signage text
          on every engine — CSS antialiasing can't. The whole strip is
          em-based (text, chips, tiles), so this one knob scales it all
@@ -2333,11 +2288,11 @@ export class WienerLinienAustriaRetroCard extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      /* Bumped from inherited 1em — WL Sans Condensed is ~25% narrower
+      /* WL Sans Condensed is ~25% narrower
          than the regular Apple-stack sans, so the sign text can scale
          up without crowding the amenity tiles next to it. Stays
          proportional with the retro--size-* tokens because the parent
-         .retro-station-header's font-size scales (1em / 0.9em / 0.8em),
+         .retro-station-header's font-size scales (1.1em / 0.9em / 0.8em),
          and this multiplier compounds on top. */
       font-size: 1.2em;
       /* White-on-black signage text — render it with grayscale
@@ -2416,9 +2371,8 @@ export class WienerLinienAustriaRetroCard extends LitElement {
     .retro-station-header__monogram {
       /* WC tile content. Tile is already flex-centred, so the span
          positions itself. font-size is 0.9em — em-tied so it
-         scales with the parent header's em-scale (1em / 0.9em /
-         0.8em via retro--size-* tokens), shrunk ~10 % from the
-         original 1em so the W / C letterforms don't overpower the
+         scales with the parent header's em-scale (1.1em / 0.9em /
+         0.8em via retro--size-* tokens), small so the W / C letterforms don't overpower the
          surrounding amenity glyphs (the WL signage WC monogram
          reads as a small, paired label, not a heavyweight chip).
          font-family + weight are declared explicitly (rather than
@@ -2446,7 +2400,7 @@ export class WienerLinienAustriaRetroCard extends LitElement {
          reads "station sign", whereas a regular-width or lighter face
          reads "web UI element stuck onto a sign".
          No explicit font-size: chip inherits the parent header's
-         em-scale (1em / 0.9em / 0.8em via retro--size-* tokens), so
+         em-scale (1.1em / 0.9em / 0.8em via retro--size-* tokens), so
          height: 1.4em resolves to the SAME pixel value as the icon
          tiles. Setting a different font-size here (e.g. 0.75rem)
          would produce visibly shorter chips next to the tiles
@@ -2583,7 +2537,7 @@ export class WienerLinienAustriaRetroCard extends LitElement {
     .retro--housing .retro-led {
       border-radius: 6px;
     }
-    /* Glass reflection — a 30 % top gradient sitting OVER the LED
+    /* Glass reflection — a 40 % top gradient sitting OVER the LED
        content (z=2). 4 % white is subtle enough to not wash out the
        row text but reads as a real reflection on a glossy bezel. */
     .retro--housing .retro-led::before {

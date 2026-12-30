@@ -30,7 +30,7 @@ jobs:
 
   compile-floor-python:
     # Every other job runs the CI interpreter (3.14). `hacs.json` promises
-    # Home Assistant >= 2025.6.0, which runs on Python 3.13 — so the whole
+    # Home Assistant >= 2025.11.0, which runs on Python 3.13 — so the whole
     # gate was structurally blind to syntax that parses on 3.14 and not on
     # the floor. v1.7.1 shipped PEP 758 `except A, B:` (ruff's
     # target-version was set to the CI interpreter, not the support floor)
@@ -76,20 +76,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          # Pinned to 3.14 — HA core 2026.5.0 requires Python ≥3.14.2
-          # and PHACC 0.13.317+ wraps that HA. The earlier pyo3 0.24
-          # blocker is gone: orjson 3.11.8, Pillow 12.2.0, and
-          # pydantic-core 2.46.2 all ship cp314 wheels (verified
-          # 2026-05-07 in a local Python 3.14 venv against the full
-          # PHACC 0.13.329 dep tree). Bump again when HA core jumps
-          # to 3.15.
+          # Pinned to 3.14 — the HA core that pytest-homeassistant pins
+          # (floor in requirements_test.txt) requires Python ≥ 3.14.2, per its
+          # `REQUIRED_PYTHON_VER`. Bump when HA core moves to 3.15.
           python-version: "3.14"
       - name: Install uv
         # uv replaces pip for resolution + install: faster, cached, and
         # consistent with the local dev workflow (uv-built venvs). Its
-        # resolver surfaces hard PHACC transitive pins (e.g.
-        # pytest-asyncio==1.4.0) just as clearly as pip 26.1 did, which is
-        # what lets requirements_test.txt declare so little.
+        # resolver names the conflict when a pin in requirements_test.txt
+        # contradicts one of pytest-homeassistant's.
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
@@ -100,21 +95,19 @@ jobs:
       - name: Check formatting (Ruff)
         # Separate from `ruff check`, which never inspects formatting.
         # Without this the formatter drifts silently until someone runs
-        # it, and the catch-up lands as one unreviewable tree-wide diff
-        # (2026-07: ~18 months of drift, 15-28 files per repo).
+        # it, and the catch-up lands as one unreviewable tree-wide diff.
         run: ruff format --check .
       - name: Run mypy (strict)
         run: mypy --strict --ignore-missing-imports custom_components/wiener_linien_austria
       - name: Run tests
-        # Four pytest-xdist workers (PHACC brings the plugin): 14 s -> 8 s on
+        # Four pytest-xdist workers (pytest-homeassistant brings the plugin): 14 s -> 8 s on
         # an 8-core Mac, 2026-12; eight were no faster. Not in pytest.ini,
         # where starting the workers would slow every single-file run.
         run: pytest tests/ -v -n 4
       - name: Per-module coverage floor
         # `--cov-fail-under` in pytest.ini is a single number over the whole
-        # package. The Silver `test-coverage` rule is per module, and the
-        # two are not the same gate: this repo sat at 91.81% total with
-        # diagnostics.py at 84% and quality_scale.yaml claiming `done`.
+        # package. The Silver `test-coverage` rule is per module, and one
+        # weak module can hide behind the average.
         # pytest writes coverage.json; this reads the per-file numbers.
         run: python scripts/check_module_coverage.py
 
@@ -146,11 +139,8 @@ jobs:
         # transpiles without type-checking, so nothing else in this workflow
         # would notice a type error. Never make this step conditional.
         #
-        # It also replaces the old regex guard for a stray backtick inside a
-        # Lit css/html template: that ends the template early, and the
-        # type-check reports every shape of it (unknown property, syntax
-        # error), which the regex could not, since it ended each template at
-        # the stray backtick.
+        # It also catches a stray backtick inside a Lit css/html template,
+        # which ends the template early.
         run: vp check
       - name: Card unit tests
         # Pure-function coverage of the config normalisers, the departure
@@ -164,15 +154,6 @@ jobs:
         # A ratchet, not a target. Thresholds sit a few points under the
         # measured number so a legitimate refactor doesn't trip them,
         # while a chunk of newly-untested code does.
-        #
-        # Read the number carefully before "improving" it: v8 instruments
-        # only modules a run imports, so before card-smoke.test.ts existed
-        # the three card entrypoints (6,568 lines, the entire user-visible
-        # surface) were absent from the report ENTIRELY rather than listed
-        # at 0%. The headline was 56.35% over a denominator that excluded
-        # the largest files in the tree; adding the smoke tests moved
-        # covered statements 833 -> 1480 and the percentage DOWN to 52.59.
-        # A falling number here can mean the denominator got honest.
         run: npm run test:coverage:gate
       - name: Build card bundles
         run: vp build
@@ -186,10 +167,8 @@ jobs:
         # Nothing else in the gate catches this:
         # tests/test_card_version.py compares manifest.json against
         # src/const.ts, i.e. source vs source, never the built artefact.
-        # Shipping a stale bundle is the infinite-reload-banner bug: the
-        # card's WebSocket version check sees the old CARD_VERSION, shows
-        # the reload banner, the reload re-serves the same stale JS, and
-        # the banner comes straight back — for every HACS user.
+        # A stale bundle carries the old CARD_VERSION, so every HACS user
+        # gets a reload banner that reloading can't clear.
         run: |
           if ! git diff --exit-code -- custom_components/wiener_linien_austria/www/; then
             echo "::error::A committed card bundle differs from a fresh build."

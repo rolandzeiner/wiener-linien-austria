@@ -1,9 +1,5 @@
-// Local mirror of the HA / Lovelace types this card actually uses.
-// Replaces the `custom-card-helpers` dependency — the package is
-// effectively unmaintained and bundled HA-internal types drift faster
-// than its release cadence. Value-side helpers stay out of this layer:
-// `fireEvent` has one implementation, in utils.ts, which all four
-// editors import.
+// Local mirror of the HA / Lovelace types these cards use. Types only:
+// `fireEvent` and the other value-side helpers live in utils.ts.
 
 // Type-only, and mot.ts imports nothing, so this cannot form a cycle.
 import type { TransferMode } from "./utils/mot.js";
@@ -21,18 +17,21 @@ interface HassEntity {
 
 /** Slim mirror of an `hass.entities` registry entry. The 2026.6 card
  *  picker's `getEntitySuggestion` reads `platform` to decide whether an
- *  entity belongs to this integration; the rest of the registry record
+ *  entity belongs to this integration, and `translation_key` to tell a stop
+ *  sensor from a route sensor; the rest of the registry record
  *  is open-ended and untyped here. */
 interface HassEntityRegistryEntry {
   platform?: string;
+  translation_key?: string;
   [key: string]: unknown;
 }
 
 /** Minimal HA shape — only the fields these cards touch. `language` is
  *  the user-profile locale; `localize` is HA's own UI translation
  *  lookup the editors reuse for built-in field names; `callWS` carries
- *  the WebSocket calls, the version banner's among them; `themes.darkMode` is reserved for future
- *  adaptive-logo work; `entities` is the registry map the 2026.6 card
+ *  the WebSocket calls, the version banner's among them; `themes.darkMode`
+ *  picks the flap board's skin and the modern card's accent-text polarity;
+ *  `entities` is the registry map the 2026.6 card
  *  picker's `getEntitySuggestion` hook consults for platform gating.
  *  Anything beyond these lives untyped and is read with a cast at the
  *  call site. */
@@ -172,7 +171,7 @@ interface HaFormBaseSchema {
    *  We disable rather than hide, and put the reason in `computeHelper`. HA
    *  2026.8 added a declarative `visible:` condition which would be the
    *  cleaner tool, but it drops a hidden field's value and needs a frontend
-   *  floor this repo does not have (`hacs.json` declares HA 2025.1.0). On an
+   *  floor this repo does not have (see `hacs.json`). On an
    *  older frontend an unknown `visible` key is ignored and the field renders
    *  unconditionally — so it is not safe to ship here yet. */
   disabled?: boolean;
@@ -366,7 +365,8 @@ export interface WienerLinienAttrs {
   // stop block (`directionSurface`) to tell "no live departures right now"
   // from "not served", so an off-service line keeps its direction buttons.
   tracked_line_keys?: string[];
-  // GTFS-derived per-line colours, scoped to the lines at this stop.
+  // GTFS-derived colours of every line this sensor can make a card paint:
+  // its own lines, trail transfers, notice badges.
   // Empty when the static catalogue hasn't been loaded yet.
   line_colors?: LineColorsMap;
   traffic_info?: TrafficInfoAttr[];
@@ -453,7 +453,7 @@ export type RetroSize = "small" | "medium" | "regular";
 export type RetroStationBg = "default" | "white" | "black";
 export type RetroStyle = "classic" | "warm" | "pixel";
 /** Side the GLEIS / STEIG column appears on. `"auto"` is the
- *  pre-feature default — platform "2" lands on the left, everything
+ *  default — platform "2" lands on the left, everything
  *  else on the right (the U-Bahn signage convention). `"left"` /
  *  `"right"` are explicit overrides for users who want their card to
  *  mirror a real station view that disagrees with the heuristic. */
@@ -553,8 +553,7 @@ export interface WienerLinienRetroCardConfig extends LovelaceCardConfig {
   accessibility_only?: boolean | undefined;
   /** When `true`, every 5 minutes the LED panel clears and
    *  `message_text` scrolls across it once as a marquee, then the
-   *  departures return. Default `false` — pre-feature cards render
-   *  unchanged. Inert while `message_text` is empty. */
+   *  departures return. Default `false`. Inert while `message_text` is empty. */
   message_ticker?: boolean | undefined;
   /** Custom text scrolled by `message_ticker`. Trimmed and bounded
    *  to 160 chars at normalisation. */
@@ -562,8 +561,7 @@ export interface WienerLinienRetroCardConfig extends LovelaceCardConfig {
   walk_times?: WalkTimes | undefined;
   /** Master toggle for the U-Bahn-style station-header strip above
    *  the orange station-name band. When `false` (the default), the
-   *  strip is suppressed and the card renders as it did pre-1.5.0,
-   *  even if `header_left` / `header_right` are configured.
+   *  strip is suppressed even if `header_left` / `header_right` are configured.
    *  Per-side configs are preserved (so toggling back on restores
    *  them); this just gates the render. */
   show_header?: boolean | undefined;
@@ -580,8 +578,7 @@ export interface WienerLinienRetroCardConfig extends LovelaceCardConfig {
    *  panel's canonical voice is monochrome amber. */
   show_line_pill?: boolean | undefined;
   /** Tweak — paint a 4 px vertical bar at each row's left edge in the
-   *  line's resolved colour with a faint matching glow. Off by default
-   *  so pre-feature retro cards stay byte-identical. */
+   *  line's resolved colour with a faint matching glow. Off by default. */
   line_stripe?: boolean | undefined;
   /** Tweak — wrap the LED panel in an outer dark bezel with a soft
    *  inner highlight and a subtle glass-reflection gradient over the
@@ -589,7 +586,7 @@ export interface WienerLinienRetroCardConfig extends LovelaceCardConfig {
    *  edge-to-edge look. */
   housing?: boolean | undefined;
   /** Tweak — trail each countdown number with a small amber-caps
-   *  unit ("min" / "min"). Off by default; the LED board's canonical
+   *  unit ("min"). Off by default; the LED board's canonical
    *  voice is digits only. */
   show_unit?: boolean | undefined;
 }
@@ -653,9 +650,7 @@ export interface WienerLinienFlapCardConfig extends LovelaceCardConfig {
    *  immediately before the countdown. Each row carries its OWN
    *  platform value (multi-stop boards can mix platforms from
    *  different stops). Fixed position, no side configuration —
-   *  per-row platforms remove the "global column jumps when the
-   *  first row's platform changes" problem the old side-toggle was
-   *  there to work around. */
+   *  the column never jumps when the first row's platform changes. */
   show_platform?: boolean | undefined;
   /** Show the WL-orange station-name band. Shares its name and meaning
    *  with the retro card's field, but NOT its default: flap defaults

@@ -12,8 +12,8 @@ import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.wiener_linien_austria import rate_limit
@@ -42,8 +42,6 @@ from custom_components.wiener_linien_austria.static import (
     TripPattern,
     TripPatternIndex,
 )
-
-pytest_plugins = "pytest_homeassistant_custom_component"
 
 
 @pytest.fixture(autouse=True)
@@ -168,8 +166,8 @@ def make_v1_entry(
     helper hardcodes `version=2` because every other test should run
     against the current schema.
 
-    Pass `options_lines` to put CONF_LINES in `entry.options` (the
-    reconfigure path) instead of `entry.data`.
+    Pass `options_lines` to put CONF_LINES in `entry.options` instead of
+    `entry.data`.
     """
     from homeassistant.const import CONF_SCAN_INTERVAL
 
@@ -564,12 +562,8 @@ def no_deprecated_ha_api(
       *test* file. Governed by `core_behavior`, the strictest tier, and so
       the first to turn a warning into a `RuntimeError`.
 
-    Watching only the first shape is what let `device_registry.async_get_device`
-    reach a hard CI failure on 2026-08-29. The deprecation had been logging
-    since HA 2026.7, but only ever from the test file, so the old single-test
-    tripwire never saw it. Catching both shapes means a deprecation fails the
-    build while it is still a warning in our tier, which makes the eventual
-    flip to ERROR a no-op.
+    Both count, because a deprecated call made only from a test file shows
+    just the second shape, and turns into a hard failure later.
 
     Records are read per phase via `get_records`, not from `caplog.text`:
     pytest installs a fresh handler for each of setup/call/teardown, so by

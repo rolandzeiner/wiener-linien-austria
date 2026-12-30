@@ -190,6 +190,16 @@ describe("registration + config", () => {
     expect(Card.getStubConfig({ states: {} })).toEqual({});
   });
 
+  it("stubs a route no card on the dashboard shows yet", () => {
+    const Card = customElements.get(TAG) as unknown as {
+      getStubConfig(h: HomeAssistant, unused: string[]): Record<string, unknown>;
+    };
+    const one = hass("x", ACTIVE);
+    const two = { states: { ...one.states, "sensor.z": one.states[ENTITY]! } };
+    expect(Card.getStubConfig(two, ["sensor.z", "light.x"])).toEqual({ entity: "sensor.z" });
+    expect(Card.getStubConfig(two, ["light.x"])).toEqual({ entity: ENTITY });
+  });
+
   it("sizes to content in sections view", () => {
     const el = document.createElement(TAG) as CardElement & {
       getGridOptions(): Record<string, unknown>;

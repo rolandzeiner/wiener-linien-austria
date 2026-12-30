@@ -160,8 +160,7 @@ async def _probe_monitor_lines(
     — caller must handle by surfacing a `cannot_connect` form error.
 
     This call deliberately does NOT take `async_enforce_domain_cooldown`.
-    Every unattended caller does (batch.py, alerts.py, static.py, and live.py
-    for route refreshes), because their aggregate rate is what the upstream
+    Every unattended caller does, because their aggregate rate is what the upstream
     notices. This one is user-initiated, runs once each time someone opens
     the line picker (setup or reconfigure), and the cooldown sleeps *inside*
     the lock — taking it would freeze the config-flow dialog for up to
@@ -236,7 +235,7 @@ def _static_lines_for_station(
 
     Returns the same shape as `_probe_monitor_lines` so the two sources
     can be merged. Returns an empty list when the cache predates the
-    trip-pattern index (older v1.4 caches) — caller falls through to the
+    trip-pattern index (written before v1.4) — caller falls through to the
     live-only path in that case.
     """
     tpi = catalogue.trip_patterns
@@ -321,12 +320,31 @@ async def _resolve_lines_for_picker(
     return merged
 
 
+@callback
+def _save_and_reload(hass: HomeAssistant, entry: ConfigEntry, **changes: Any) -> None:
+    """Write the entry and have it reloaded exactly once.
+
+    The update listener from __init__.py reloads after a write, so a reload
+    from here next to it would be a second one. It stays quiet in two cases,
+    and the flow would then say "successful" while the entry stays dead:
+
+    - The setup had failed: the listener exists only after a successful one.
+      Look for it before the write, whose reload removes it.
+    - Nothing changed, for example when an entry that failed is confirmed
+      with the settings it has.
+    """
+    has_listener = bool(entry.update_listeners)
+    changed = hass.config_entries.async_update_entry(entry, **changes)
+    if not (has_listener and changed):
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
 class WienerLinienAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a multi-step config flow for Wiener Linien Austria."""
 
     # Bump VERSION + add async_migrate_entry when entry.data shape changes
     # in a non-additive way (renames, removals, type changes). MINOR_VERSION
-    # bumps for additive changes that older HA versions can still load.
+    # bumps for additive changes that older versions of the integration can still load.
     # Tracks the config-entry schema, NOT the integration release version.
     # v2: CONF_LINES stores `{line}|{direction}` pairs (was triples) —
     # line.towards is unstable across polls on branching termini.
@@ -414,13 +432,15 @@ class WienerLinienAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
             # the suggestion list. Search the catalogue for it and offer the
             # hits as a shortlist.
             self._query = raw
-            # Clamp pathologically long queries — `catalogue.search` does
+            # Reject pathologically long queries — `catalogue.search` does
             # an O(stations × len(query)) `casefold` substring scan per
             # call, so a misclick paste of, say, a 10 MB clipboard would
             # otherwise spin the event loop. 100 chars is comfortably
             # past any real Vienna stop name.
-            if len(raw) < 2 or len(raw) > 100:
+            if len(raw) < 2:
                 errors[CONF_DIVA] = "query_too_short"
+            elif len(raw) > 100:
+                errors[CONF_DIVA] = "no_matches"
             else:
                 self._matches = catalogue.search(raw)
                 if not self._matches:
@@ -444,12 +464,11 @@ class WienerLinienAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
                             # The whole point: the field accepts typed text
                             # as well as a pick, so the user gets filtered
                             # suggestions while typing and the free-text
-                            # fallback below can still resolve a partial
+                            # fallback above can still resolve a partial
                             # name that matched nothing exactly.
                             custom_value=True,
-                            # Keep the nearest-first ordering built above;
-                            # HA would otherwise re-sort alphabetically and
-                            # bury the nearby block.
+                            # Keep the nearest-first order built above;
+                            # sorting would bury the nearby block.
                             sort=False,
                         )
                     )
@@ -606,9 +625,10 @@ class WienerLinienAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
                     # so it can't belong to another one. `options={}` because
                     # the options flow stores the interval too, and every
                     # reader lets the options win over the data.
-                    return self.async_update_and_abort(
-                        self._reconfigure_entry, data=data, options={}
+                    _save_and_reload(
+                        self.hass, self._reconfigure_entry, data=data, options={}
                     )
+                    return self.async_abort(reason="reconfigure_successful")
                 await self.async_set_unique_id(f"diva_{station.diva}")
                 self._abort_if_unique_id_configured(reload_on_update=False)
                 return self.async_create_entry(title=station.name, data=data)
@@ -799,9 +819,10 @@ class WienerLinienAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
                 if error is not None:
                     errors["base"] = error
                 elif self._reconfigure_entry is not None:
-                    return self.async_update_and_abort(
-                        self._reconfigure_entry, data=data, options={}
+                    _save_and_reload(
+                        self.hass, self._reconfigure_entry, data=data, options={}
                     )
+                    return self.async_abort(reason="reconfigure_successful")
                 else:
                     return self.async_create_entry(
                         title=f"{origin_name} → {destination_name}", data=data
@@ -1001,7 +1022,9 @@ class WienerLinienAustriaOptionsFlow(OptionsFlow):
         fallback = DEFAULT_ROUTE_SCAN_INTERVAL if is_route else DEFAULT_SCAN_INTERVAL
         if user_input is not None:
             interval = int(user_input.get(CONF_SCAN_INTERVAL, fallback))
-            return self.async_create_entry(data={CONF_SCAN_INTERVAL: interval})
+            options = {CONF_SCAN_INTERVAL: interval}
+            _save_and_reload(self.hass, self.config_entry, options=options)
+            return self.async_create_entry(data=options)
 
         default_interval = int(config.get(CONF_SCAN_INTERVAL, fallback))
         selector = (

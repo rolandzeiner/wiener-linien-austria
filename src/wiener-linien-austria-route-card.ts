@@ -340,8 +340,12 @@ export class WienerLinienAustriaRouteCard extends LitElement {
     return document.createElement(`${ROUTE_CARD_TYPE}-editor`);
   }
 
-  public static getStubConfig(hass: HomeAssistant): Partial<WienerLinienRouteCardConfig> {
-    const first = findRouteEntities(hass)[0];
+  public static getStubConfig(
+    hass: HomeAssistant,
+    unused: string[] = [],
+  ): Partial<WienerLinienRouteCardConfig> {
+    const routes = findRouteEntities(hass);
+    const first = routes.find((eid) => unused.includes(eid)) ?? routes[0];
     return first ? { entity: first } : {};
   }
 
@@ -1674,7 +1678,7 @@ export class WienerLinienAustriaRouteCard extends LitElement {
    *  connections often share their first ride and differ only at the change,
    *  and a shared ride would otherwise mean duplicate ids in one shadow root
    *  and one stops list opening both. The best connection passes none, so its
-   *  open lists keep their keys across refreshes as before.
+   *  open lists keep their keys across refreshes.
    *
    *  Every row of the strand is the same three-column grid: time gutter,
    *  rail, text. Times line up in one column and every stop name starts on
@@ -2025,8 +2029,7 @@ export class WienerLinienAustriaRouteCard extends LitElement {
   }
 
   /** "Search from here" on a change: the buffer badge beside it says how
-   *  much slack the change has, and when that was tight the card said
-   *  nothing about what to do. This asks the planner the obvious follow-up —
+   *  much slack the change has, and this asks the planner the obvious follow-up —
    *  what else leaves this station for where I'm going — without making
    *  anyone retype a journey they already entered. Offered on every change
    *  the catalogue can plan from, whatever its risk.
@@ -2181,9 +2184,9 @@ export class WienerLinienAustriaRouteCard extends LitElement {
       display: block;
       container-type: inline-size;
 
-      /* Portfolio tokens. Values mirror the :host block in card-styles.ts
-         byte-for-byte — route-card.test.ts pins them, so a theme change
-         made there cannot quietly leave this card behind. */
+      /* Portfolio tokens, the same values as the :host block in
+         card-styles.ts. route-card.test.ts pins the state colours and radii
+         against it. */
       --wl-rt: var(--success-color, #43a047);
       --wl-warning: var(--warning-color, #ffa000);
       --wl-error: var(--error-color, #db4437);

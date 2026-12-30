@@ -9,7 +9,7 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.wiener_linien_austria import async_migrate_entry
 from custom_components.wiener_linien_austria.config_flow import (
@@ -382,7 +382,7 @@ async def test_saved_route_is_renamed(
 
 
 async def test_reconfigure_keeps_a_night_line_the_board_tracks(
-    hass: HomeAssistant,
+    hass: HomeAssistant, mock_fetch
 ) -> None:
     """A selected line missing from the options would be dropped on save."""
     entry = _board(hass, ["60|R", "N60|R"])
@@ -413,6 +413,7 @@ async def test_reconfigure_keeps_a_night_line_the_board_tracks(
             result["flow_id"],
             {CONF_LINES: ["60|R", "N60|R"], CONF_SCAN_INTERVAL: 60},
         )
+        await hass.async_block_till_done()
 
     assert result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_STOP_NAME] == "Maurer Lange Gasse"

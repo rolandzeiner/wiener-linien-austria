@@ -1,4 +1,4 @@
-// Version banner for the portfolio's integration cards, revision 1.
+// Version banner for the portfolio's integration cards, revision 3.
 //
 // Canonical copy: ~/.claude/skills/ha-lovelace-card/assets/src/version-banner.ts.
 // Every integration card repo carries it byte for byte as src/version-banner.ts,
@@ -9,13 +9,20 @@
 // defined the tag first, which is only safe while equal tags mean equal code.
 //
 // The banner asks the integration for its version (<domain>/card_version)
-// and shows itself when that differs from the version this bundle was built
-// as: the browser still runs the card from before an update. Reload wipes
+// and shows itself when that is newer than the version this bundle was built
+// as: the browser still runs the card from before an update. The other way
+// round it stays quiet: HACS has replaced the files, HA hasn't restarted yet,
+// and no reload of the page would change that. Reload wipes
 // Cache Storage first, so a service worker can't serve the old bundle again.
 // If the same mismatch is back after that reload, the banner says how to
 // clear the cache by hand and offers Hide instead of a second Reload, so it
 // can't loop. It asks again whenever the WebSocket reconnects, which is how
-// an open tab learns about the HA restart that finished an update.
+// an open tab learns about the HA restart that finished an update. HA takes
+// connections long before it has set up its integrations, so a request that
+// fails, or an answer from an HA that is still starting, counts as no answer
+// yet: the banner asks again after a while. Offered any earlier, Reload would
+// load the old card once more, since an integration registers the new card's
+// URL only when HA has started.
 //
 // Wiring, in each card:
 //
@@ -31,12 +38,13 @@
 import { LitElement, css, html, nothing } from "lit";
 import type { PropertyValues, TemplateResult } from "lit";
 
-const TAG = "rz-version-banner-r1";
+const TAG = "rz-version-banner-r3";
 
 /** What the banner reads from hass. Loose, so every card's own
  *  HomeAssistant type fits without a cast. */
 interface BannerHass {
   readonly callWS?: unknown;
+  readonly config?: unknown;
   readonly connection?: unknown;
   readonly locale?: { readonly language?: string | undefined } | undefined;
   readonly language?: string | undefined;
@@ -100,13 +108,15 @@ const ICON_STUCK =
 // before it can't overwrite the fresh one.
 
 type Signal =
-  | { readonly kind: "answer"; readonly key: object; readonly type: string }
+  | { readonly kind: "answer" | "retry"; readonly key: object; readonly type: string }
   | { readonly kind: "reconnect"; readonly key: object }
   | { readonly kind: "hide"; readonly type: string };
 
 const listeners = new Set<(signal: Signal) => void>();
 const answers = new WeakMap<object, Map<string, string | null>>();
+// From the request until its answer, or until the retry after a failed one.
 const asking = new WeakMap<object, Map<string, number>>();
+const failures = new WeakMap<object, Map<string, number>>();
 const generations = new WeakMap<object, number>();
 const watched = new WeakSet<object>();
 // Mismatches already announced to screen readers on this page: the first
@@ -118,6 +128,12 @@ const reloadedHere = new Set<string>();
 const hiddenHere = new Set<string>();
 const NO_CONNECTION = {};
 const STORAGE_PREFIX = "rz-version-banner:";
+// Without an answer: ask again after 5, 10, 20 and 40 seconds, then every
+// minute, for some ten minutes. After that only a new mount or a reconnect
+// asks, so an integration that never answers isn't asked forever.
+const RETRY_FIRST_MS = 5_000;
+const RETRY_MAX_MS = 60_000;
+const RETRIES = 13;
 
 function emit(signal: Signal): void {
   for (const listener of listeners) listener(signal);
@@ -132,32 +148,56 @@ function mapFor<V>(store: WeakMap<object, Map<string, V>>, key: object): Map<str
   return map;
 }
 
-async function ask(hass: BannerHass, type: string): Promise<string | null> {
+/** The installed version, null when HA answers without one, undefined when
+ *  there is no answer yet. `current`: hass is no older than the connection,
+ *  so its config needs no second request. */
+async function ask(
+  hass: BannerHass,
+  type: string,
+  current: boolean,
+): Promise<string | null | undefined> {
   const callWS = hass.callWS;
   if (typeof callWS !== "function") return null;
+  const call = (message: string): Promise<unknown> =>
+    (callWS as (msg: { type: string }) => Promise<unknown>).call(hass, { type: message });
   try {
-    const reply: unknown = await (callWS as (msg: { type: string }) => Promise<unknown>).call(
-      hass,
-      { type },
-    );
-    const version = (reply as { version?: unknown } | null)?.version;
-    return typeof version === "string" && version !== "" ? version : null;
+    const version = ((await call(type)) as { version?: unknown } | null)?.version;
+    if (typeof version !== "string" || version === "") return null;
+    const config = current ? hass.config : await call("get_config");
+    const state = (config as { state?: unknown } | null | undefined)?.state;
+    return typeof state === "string" && state !== "RUNNING" ? undefined : version;
   } catch {
-    // An integration from before its card_version command, or a socket that
-    // dropped mid-request. Nothing to show; the reconnect asks again.
-    return null;
+    // The integration isn't set up yet, has no such command, or the socket
+    // dropped mid-request.
+    return undefined;
   }
 }
 
 function probe(hass: BannerHass, key: object, type: string): void {
   const inFlight = mapFor(asking, key);
   const generation = generations.get(key) ?? 0;
-  if (inFlight.get(type) === generation) return;
+  if (inFlight.get(type) === generation || answers.get(key)?.has(type)) return;
   inFlight.set(type, generation);
-  void ask(hass, type).then((version) => {
+  const failed = failures.get(key)?.get(type) ?? 0;
+  void ask(hass, type, generation === 0 && failed === 0).then((version) => {
     if ((generations.get(key) ?? 0) !== generation) return;
-    inFlight.delete(type);
-    mapFor(answers, key).set(type, version);
+    if (version === undefined) mapFor(failures, key).set(type, failed + 1);
+    else mapFor(answers, key).set(type, version);
+    if (version === undefined && failed < RETRIES) {
+      // Cards mounted before then wait for this retry too: asking at once,
+      // each would use up one of the retries.
+      setTimeout(
+        () => {
+          if (inFlight.get(type) !== generation) return;
+          inFlight.delete(type);
+          // The banners still on the page ask, so none left means no request.
+          emit({ kind: "retry", key, type });
+        },
+        Math.min(RETRY_FIRST_MS * 2 ** failed, RETRY_MAX_MS),
+      );
+    } else {
+      inFlight.delete(type);
+    }
     emit({ kind: "answer", key, type });
   });
 }
@@ -173,6 +213,7 @@ function watch(key: object): void {
   (addEventListener as (event: string, listener: () => void) => void).call(key, "ready", () => {
     generations.set(key, (generations.get(key) ?? 0) + 1);
     answers.get(key)?.clear();
+    failures.get(key)?.clear();
     emit({ kind: "reconnect", key });
   });
 }
@@ -217,6 +258,11 @@ async function wipeCachesAndReload(): Promise<void> {
   // A wipe that hangs must not hold the reload back.
   await Promise.race([wipe, new Promise((resolve) => setTimeout(resolve, 2000))]);
   window.location.reload();
+}
+
+/** Whether `installed` is a later version than `card`: 1.10.0 is, for 1.9.2. */
+function isNewer(installed: string, card: string): boolean {
+  return installed.localeCompare(card, "en", { numeric: true }) > 0;
 }
 
 function languageOf(hass: BannerHass | undefined): Lang {
@@ -313,8 +359,12 @@ class RzVersionBanner extends LitElement {
       if (this._hass) probe(this._hass, signal.key, this._type);
       return;
     }
-    if (signal.type === this._type)
-      this._answer = answers.get(signal.key)?.get(signal.type) ?? null;
+    if (signal.type !== this._type) return;
+    if (signal.kind === "retry") {
+      if (this._hass) probe(this._hass, signal.key, this._type);
+      return;
+    }
+    this._answer = answers.get(signal.key)?.get(signal.type) ?? null;
   };
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -335,7 +385,7 @@ class RzVersionBanner extends LitElement {
 
   private _computeStage(): Stage | null {
     const answer = this._answer;
-    if (!answer || !this._type || answer === this.version) return null;
+    if (!answer || !this._type || !isNewer(answer, this.version)) return null;
     const id = `${this._type}@${answer}`;
     if (hiddenHere.has(id) || readFlag("hide", id)) return null;
     // A reload flag from an earlier page means that reload didn't help.
@@ -524,7 +574,7 @@ if (!customElements.get(TAG)) customElements.define(TAG, RzVersionBanner);
 
 declare global {
   interface HTMLElementTagNameMap {
-    "rz-version-banner-r1": RzVersionBanner;
+    "rz-version-banner-r3": RzVersionBanner;
   }
 }
 
@@ -537,10 +587,10 @@ export function versionBanner(
   options: BannerOptions,
 ): TemplateResult | typeof nothing {
   if (options.preview || !hass) return nothing;
-  return html`<rz-version-banner-r1
+  return html`<rz-version-banner-r3
     .hass=${hass}
     .domain=${options.domain}
     .version=${options.version}
     .name=${options.name}
-  ></rz-version-banner-r1>`;
+  ></rz-version-banner-r3>`;
 }

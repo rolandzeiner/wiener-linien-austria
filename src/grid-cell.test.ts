@@ -251,6 +251,12 @@ describe.each(CARDS)("%s with the version banner above its content", (tag) => {
   });
 });
 
+describe("the tab bar above the scroller", () => {
+  it("keeps its height when the cell is shorter than the content", () => {
+    expect(rules("wiener-linien-austria-card").get(".tabbar")).toMatch(/flex:\s*none/);
+  });
+});
+
 describe("edit-dialog preview", () => {
   it.each(CARDS)("%s puts the version banner first in the card, not in the editor", async (tag) => {
     const el = document.createElement(tag) as ReactiveElement & {
@@ -272,11 +278,11 @@ describe("edit-dialog preview", () => {
     document.body.append(el);
     await el.updateComplete;
     const card = () => el.shadowRoot?.querySelector("ha-card");
-    expect(card()?.firstElementChild?.localName).toBe("rz-version-banner-r1");
+    expect(card()?.firstElementChild?.localName).toMatch(/^rz-version-banner-r\d+$/);
 
     el.preview = true;
     await el.updateComplete;
-    expect(card()?.querySelector("rz-version-banner-r1")).toBeNull();
+    expect(card()?.firstElementChild?.localName).not.toMatch(/^rz-version-banner/);
     el.remove();
   });
 });

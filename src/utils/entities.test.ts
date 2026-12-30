@@ -3,8 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   allDisconnected,
   departureBoardOptions,
+  isStopSensor,
   mergeLineColorsMaps,
   missingStopIds,
+  stubStop,
 } from "./entities.js";
 import type { HomeAssistant } from "../types.js";
 import { sorted } from "../utils.js";
@@ -20,9 +22,7 @@ function hassWith(
 }
 
 describe("mergeLineColorsMaps", () => {
-  // This replaced a first-non-empty-map-wins helper. That was correct only
-  // while every sensor published the identical full GTFS catalogue; as of
-  // v2.0.0 each publishes only the lines it can be asked to colour, so a
+  // Each sensor publishes only the lines it can be asked to colour, so a
   // multi-stop card taking one stop's map would paint the other's lines
   // with the neutral fallback — silently, and looking like a design choice.
 
@@ -39,8 +39,7 @@ describe("mergeLineColorsMaps", () => {
   });
 
   it("does not stop at the first non-empty map", () => {
-    // The exact regression the old helper had: stop A answers, stop B's
-    // lines never get a colour.
+    // Stop A answers, stop B's lines never get a colour.
     const hass = hassWith({
       "sensor.a": { U1: { bg: "E3000F" } },
       "sensor.b": { U2: { bg: "A862A4" } },
@@ -92,7 +91,7 @@ describe("mergeLineColorsMaps", () => {
 
 describe("departureBoardOptions — what a board editor's picker offers", () => {
   /** A stop sensor as the boards fingerprint one, and a route sensor, which
-   *  the same integration owns and which used to show up in these pickers. */
+   *  the same integration owns and which doesn't belong in these pickers. */
   function hass(): HomeAssistant {
     return {
       states: {
@@ -176,5 +175,56 @@ describe("missingStopIds", () => {
 
   it("names nothing before hass arrives", () => {
     expect(missingStopIds(undefined, [{ entity: "sensor.gone" }])).toEqual([]);
+  });
+});
+
+describe("isStopSensor", () => {
+  const own = { platform: "wiener_linien_austria" };
+  const hass = {
+    states: {},
+    entities: {
+      "sensor.stop": { ...own, translation_key: "stop" },
+      "sensor.route": { ...own, translation_key: "route" },
+      "binary_sensor.stop_stale": { ...own, translation_key: "stop" },
+      "sensor.other": { platform: "demo", translation_key: "stop" },
+    },
+  } as unknown as HomeAssistant;
+
+  it("takes the integration's stop sensors and nothing else", () => {
+    // None of them has a state here, like a stop whose sensor is unavailable.
+    expect(Object.keys(hass.entities ?? {}).filter((eid) => isStopSensor(hass, eid))).toEqual([
+      "sensor.stop",
+    ]);
+    expect(isStopSensor(undefined, "sensor.stop")).toBe(false);
+  });
+});
+
+describe("stubStop", () => {
+  const stop = (departures: number) => ({
+    state: "3",
+    attributes: {
+      diva: 60201012,
+      next_by_line: {},
+      departures: Array.from({ length: departures }, () => ({ line: "U1" })),
+    },
+  });
+  const hass = {
+    states: {
+      "sensor.a": stop(0),
+      "sensor.b": stop(2),
+      "sensor.c": stop(0),
+      "sensor.d": stop(1),
+    },
+  } as unknown as HomeAssistant;
+
+  it("prefers a stop no card shows yet, and one with departures among those", () => {
+    expect(stubStop(hass)).toBe("sensor.b");
+    expect(stubStop(hass, ["sensor.c", "sensor.d"])).toBe("sensor.d");
+    expect(stubStop(hass, ["sensor.c"])).toBe("sensor.c");
+  });
+
+  it("falls back to a stop in use, and to none", () => {
+    expect(stubStop(hass, ["light.x"])).toBe("sensor.b");
+    expect(stubStop({ states: {} })).toBeUndefined();
   });
 });

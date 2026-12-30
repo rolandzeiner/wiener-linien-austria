@@ -9,9 +9,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import aiohttp
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ConfigEntryNotReady
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.wiener_linien_austria.api import WienerLinienApiError
 from custom_components.wiener_linien_austria.config_flow import (
@@ -90,7 +93,7 @@ async def test_full_flow_creates_entry(hass: HomeAssistant, mock_fetch) -> None:
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "select_lines"
 
-    # Step 2: accept defaults — config flow now writes (line, direction)
+    # Step 2: accept defaults — the config flow writes (line, direction)
     # pair keys, not (line, direction, towards) triples.
     lines_default = ["U1|H", "U1|R"]
     result = await hass.config_entries.flow.async_configure(
@@ -214,6 +217,89 @@ async def test_reconfigure_after_options_save_wins(
     assert reload.call_count == 1
     assert CONF_SCAN_INTERVAL not in entry.options
     assert entry.runtime_data.scan_interval == timedelta(seconds=30)
+
+
+async def _entry_in_state(
+    hass: HomeAssistant, setup: dict[str, Any] | None
+) -> MockConfigEntry:
+    """A stop entry, loaded or with a setup that then failed."""
+    entry = make_entry()
+    await async_setup_entry_and_wait(hass, entry)
+    if setup is not None:
+        with patch(
+            "custom_components.wiener_linien_austria.async_setup_entry", **setup
+        ):
+            await hass.config_entries.async_reload(entry.entry_id)
+    return entry
+
+
+SETUPS = pytest.mark.parametrize(
+    ("setup", "state"),
+    [
+        (None, ConfigEntryState.LOADED),
+        ({"return_value": False}, ConfigEntryState.SETUP_ERROR),
+        ({"side_effect": ConfigEntryNotReady}, ConfigEntryState.SETUP_RETRY),
+    ],
+)
+
+
+@SETUPS
+@pytest.mark.parametrize("lines", [["U1|R"], None])
+async def test_reconfigure_reloads_once(
+    hass: HomeAssistant,
+    mock_fetch,
+    setup: dict[str, Any] | None,
+    state: ConfigEntryState,
+    lines: list[str] | None,
+) -> None:
+    """Saving takes effect at once: new lines, or the ones the entry has.
+
+    The update listener exists only after a successful setup and stays quiet
+    when nothing changed. A flow that relies on it alone says "successful"
+    while the entry stays dead.
+    """
+    entry = await _entry_in_state(hass, setup)
+    assert entry.state is state
+    lines = lines or entry.data[CONF_LINES]
+
+    flow = await entry.start_reconfigure_flow(hass)
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"],
+            {CONF_LINES: lines, CONF_SCAN_INTERVAL: entry.data[CONF_SCAN_INTERVAL]},
+        )
+        await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert reload.call_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data[CONF_LINES] == lines
+
+
+@SETUPS
+async def test_options_reload_once(
+    hass: HomeAssistant,
+    mock_fetch,
+    setup: dict[str, Any] | None,
+    state: ConfigEntryState,
+) -> None:
+    """A saved interval takes effect at once, also when the setup had failed."""
+    entry = await _entry_in_state(hass, setup)
+    assert entry.state is state
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        result = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {CONF_SCAN_INTERVAL: 180}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert reload.call_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.scan_interval == timedelta(seconds=180)
 
 
 async def test_reconfigure_does_not_depend_on_the_unique_id(
@@ -628,8 +714,8 @@ def test_static_catalogue_index_by_rbl_caches() -> None:
 
 # ---------------------------------------------------------------------------
 # Repairs issue surfacing when the catalogue load fails inside select_lines.
-# The pre-fix fallback was silent — picker just lost any off-service lines
-# (nightlines during the day) with no user-visible signal.
+# Without it the picker just loses any off-service lines (nightlines during
+# the day) with no user-visible signal.
 # ---------------------------------------------------------------------------
 
 
@@ -805,9 +891,8 @@ async def test_picker_is_alphabetical_when_home_is_far_away(
 ) -> None:
     """A home location outside the network still gets the full catalogue.
 
-    This is the case that motivated the design: an install 37 km from the
-    nearest stop got nothing from a radius-gated suggestion list, but the
-    dropdown is equally usable at any distance.
+    A radius-gated suggestion list would offer nothing here; the dropdown is
+    equally usable at any distance.
     """
     _set_home(hass, 47.0707, 15.4395)  # Graz — 145 km out
 
@@ -844,7 +929,7 @@ async def test_picking_a_stop_goes_straight_to_lines(
 async def test_typed_text_with_several_matches_shows_the_shortlist(
     hass: HomeAssistant,
 ) -> None:
-    """Ambiguous free text falls through to the match list, as before."""
+    """Ambiguous free text falls through to the match list."""
     result = await _start_stop_flow(hass)
     # "gasse" hits Taubstummengasse, Lafitegasse-style names — several stops.
     result = await hass.config_entries.flow.async_configure(
@@ -941,6 +1026,17 @@ async def test_typed_text_too_short_is_rejected(hass: HomeAssistant) -> None:
         result["flow_id"], {CONF_DIVA: "a"}
     )
     assert result["errors"][CONF_DIVA] == "query_too_short"
+
+
+async def test_typed_text_too_long_is_not_searched(hass: HomeAssistant) -> None:
+    """A pasted wall of text matches no stop, and isn't scanned for either."""
+    result = await _start_stop_flow(hass)
+    with patch.object(StaticCatalogue, "search") as search:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_DIVA: "Stephansplatz " * 8}
+        )
+    search.assert_not_called()
+    assert result["errors"][CONF_DIVA] == "no_matches"
 
 
 async def test_custom_value_is_enabled_on_the_picker(hass: HomeAssistant) -> None:

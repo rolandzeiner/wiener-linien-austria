@@ -25,7 +25,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.wiener_linien_austria import adhoc, rate_limit
 from custom_components.wiener_linien_austria.api import (
@@ -207,8 +207,7 @@ async def test_sensors_name_the_next_connection_not_one_that_left(
 
     The refresh just after a departure gets that connection back from the
     planner, so `trips[0]` was one that had gone, and the sensor named it
-    until the next one left: seen on a live route at 16:02:36 with a state
-    of 16:00:53.
+    until the next one left.
     """
     entry = route_entry()
     await async_setup_entry_and_wait(hass, entry)
@@ -334,8 +333,8 @@ async def test_failed_setup_leaves_no_live_listener_behind(
     `_async_setup` registers with the shared live board before the first
     refresh. Nothing here shuts a failed coordinator down: HA does, since
     `DataUpdateCoordinator` registers `async_shutdown` on the entry's
-    unload callbacks (present since at least the 2025.6.0 floor), and those
-    run on SETUP_RETRY too. Pinned because the leak it would be is silent.
+    unload callbacks, and those run on SETUP_RETRY too. Pinned because the
+    leak it would be is silent.
     """
     board = async_get_live_board(hass)
     with patch(

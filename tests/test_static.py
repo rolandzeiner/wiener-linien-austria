@@ -1179,6 +1179,25 @@ def test_stops_ahead_full_route_no_truncation() -> None:
     assert all("is_ellipsis" not in s for s in result)
 
 
+def test_stops_ahead_reaches_the_terminus_of_the_longest_line() -> None:
+    """Tram 18 has 51 stops, the most in the open data (2026-12-30)."""
+    stops = tuple(range(51))
+    catalogue = StaticCatalogue(
+        stations_by_diva={
+            i: Station(i, f"Stop{i}", "Wien", 16.0, 48.0, [i]) for i in stops
+        },
+        last_fetched="t",
+        trip_patterns=TripPatternIndex(
+            patterns_by_line={118: [TripPattern(118, 1, 1, stops)]},
+            lines_by_label={"18": 118},
+        ),
+    )
+    result = stops_ahead_for_match(catalogue, "18", [0], "Stop50")
+    assert result is not None
+    assert len(result) == 50
+    assert result[-1] == {"name": "Stop50", "is_terminus": True}
+
+
 def test_stops_ahead_capped_at_max_stops_ahead() -> None:
     """The hard MAX_STOPS_AHEAD safety cap bounds runaway data."""
     from custom_components.wiener_linien_austria.const import MAX_STOPS_AHEAD

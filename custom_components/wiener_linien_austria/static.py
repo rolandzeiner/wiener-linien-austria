@@ -52,6 +52,10 @@ from .const import (
     ENTRY_COUNT_KEY,
     GTFS_LINE_LABEL_ALIASES,
     LEGACY_LINE_LABELS,
+    LINE_TYPE_BUS_DAY,
+    LINE_TYPE_BUS_NIGHT,
+    LINE_TYPE_METRO,
+    LINE_TYPE_TRAM,
     MAX_STOPS_AHEAD,
     OPERATOR_STOP_NAMES,
     REALTIME_LINE_LABELS,
@@ -69,12 +73,9 @@ _LOGGER = logging.getLogger(__name__)
 
 STATIC_TIMEOUT_SECONDS: Final = 30
 
-# Natural-numeric sort for line labels, applied to lines_at_diva. The
-# user-visible order should be ascending (so "2" < "10" < "13A" < "71"
-# < "D" < "U1" < "U6") with nightlines (N + digit) pushed to the end —
-# regardless of nightline service hours, the daytime view should not
-# interleave N-lines with regular ones, and the +N reveal at hub stops
-# reads more naturally when N66 sits after the trams.
+# Sort for line labels: by mode first (metro, tram, Badner Bahn, bus, night
+# bus), then numerically within a mode, so "2" < "10" and the +N reveal at
+# hub stops keeps the N-lines at the end.
 _LINE_LEADING_DIGITS_RE = re.compile(r"^(\d+)?(.*)$")
 _LINE_BUS_DAY_RE = re.compile(r"^\d+[A-Z]+$")
 _LINE_SORT_LETTER_TIE = 10**9  # sentinel: letter-only labels rank after numerics
@@ -88,16 +89,13 @@ _LINE_SORT_LETTER_TIE = 10**9  # sentinel: letter-only labels rank after numeric
 # Without its own tier it took the unknown sentinel and sorted after the
 # nightlines on the stops-ahead chips.
 _MOT_SORT_RANK: dict[str, int] = {
-    "ptMetro": 0,
-    "ptTram": 1,
+    LINE_TYPE_METRO: 0,
+    LINE_TYPE_TRAM: 1,
     "ptTramWLB": 2,
-    "ptBusCity": 3,
-    "ptBusNight": 4,
+    LINE_TYPE_BUS_DAY: 3,
+    LINE_TYPE_BUS_NIGHT: 4,
 }
-# Sentinel for unknown MoT values — derived from the table size so it
-# always ranks AFTER every defined tier, even if Wiener Linien adds a
-# fifth (tourist trains have been mentioned in past releases) and the
-# table grows. Hard-coded `99` would collide if we expanded past it.
+# Rank for unknown MoT values: after every defined tier.
 _MOT_SORT_UNKNOWN = len(_MOT_SORT_RANK)
 
 
@@ -124,19 +122,19 @@ def _heuristic_mot(label: str) -> str | None:
     upper = label.upper()
     head = upper[0]
     if len(upper) >= 2 and head == "U" and upper[1].isdigit():
-        return "ptMetro"
+        return LINE_TYPE_METRO
     if len(upper) >= 2 and head == "N" and upper[1].isdigit():
-        return "ptBusNight"
+        return LINE_TYPE_BUS_NIGHT
     if _LINE_BUS_DAY_RE.match(upper):
-        return "ptBusCity"
-    return "ptTram"
+        return LINE_TYPE_BUS_DAY
+    return LINE_TYPE_TRAM
 
 
 def _line_sort_key(label: str, mot: str | None = None) -> tuple[int, int, str]:
     """Return a sort key for a Wiener Linien line label.
 
-    mot_rank — mode of transport (Metro → Tram → BusCity → BusNight →
-    unknown), so the per-stop changeover chips group by colour-coded mode.
+    mot_rank — mode of transport (see `_MOT_SORT_RANK`), so the per-stop
+    changeover chips group by colour-coded mode.
     Falls back to `_heuristic_mot` when no authoritative lookup is given.
     numeric  — leading-digit integer (so "2" < "10" < "13A"); letter-only
     labels take the sentinel and sort alphabetically among themselves.
@@ -150,7 +148,9 @@ def _line_sort_key(label: str, mot: str | None = None) -> tuple[int, int, str]:
     )
     # Strip the mode-letter prefix from the body so within-mode sort is
     # purely numeric: "U1" / "U6" sort by 1 / 6, not as letter-only.
-    body = label[1:] if resolved_mot in ("ptMetro", "ptBusNight") else label
+    body = (
+        label[1:] if resolved_mot in (LINE_TYPE_METRO, LINE_TYPE_BUS_NIGHT) else label
+    )
     match = _LINE_LEADING_DIGITS_RE.match(body)
     if match is None:  # never happens — re matches empty string too
         return (mot_rank, _LINE_SORT_LETTER_TIE, body)
@@ -215,10 +215,8 @@ class TripPattern:
     """One ordered route variant: line + direction + RBL sequence.
 
     `stops` is a tuple of RBLs in the order the vehicle visits them. Direction
-    is the numeric value Wiener Linien uses in the OGD CSVs (1 or 2) — we keep
-    it as-is for diagnostics; matching itself uses RBL containment + terminus
-    string, not the direction code, which sidesteps any ambiguity around how
-    `/monitor`'s "H"/"R" maps to the CSV's 1/2.
+    is the numeric value Wiener Linien uses in the OGD CSVs (1 or 2);
+    `/monitor`'s "H" is 1 and "R" is 2.
     """
 
     line_id: int
@@ -235,7 +233,7 @@ class TripPatternIndex:
     PatternID variant (both directions, branching termini, short turns).
     `lines_by_label` resolves the live `/monitor` `line.name` ("U1") to its
     LineID. `means_by_line` carries the authoritative MeansOfTransport per
-    line for diagnostics consumers.
+    line for the line sort and the line picker.
     `lines_at_diva` powers the per-stop changeover badges: for every
     DIVA, the sorted set of line labels (e.g. "U1", "13A", "71") of every
     line whose schedule passes through that station. Built at parse time
@@ -255,7 +253,7 @@ class TripPatternIndex:
     lines_at_diva: dict[int, tuple[str, ...]] = field(default_factory=dict)
     colors_by_line: dict[str, str] = field(default_factory=dict)
     text_colors_by_line: dict[str, str] = field(default_factory=dict)
-    # Reverse of `lines_by_label`. Built lazily in `__post_init__` —
+    # Reverse of `lines_by_label`. Built in `__post_init__` —
     # callers that need to resolve a LineID back to a label (the
     # stops_ahead matcher does this once per departure row) get O(1)
     # instead of an O(N) iteration over `lines_by_label.items()`.
@@ -338,8 +336,8 @@ class StaticCatalogue:
 
     `stations_by_diva` maps DIVA → Station (with its rbls populated).
     `last_fetched` is the UTC timestamp of the successful fetch that built it.
-    `trip_patterns` is None on caches written before v1.4 (the field was
-    introduced additively); the next refresh fills it in.
+    `trip_patterns` is None when the pattern files couldn't be loaded, and on
+    caches written before v1.4; the next refresh tries again.
 
     Old Store payloads may carry a `validators` key; it is ignored on read.
     """
@@ -456,8 +454,8 @@ def _stop_labels(stations: Mapping[int, Station]) -> dict[int, str]:
 
 # What `async_get_catalogue` can raise when neither the cache nor the network
 # can produce a catalogue: a download timeout or transport error, a malformed
-# CSV (KeyError / TypeError / ValueError), or the RuntimeError the loader
-# raises when both sources are out. Coordinators that treat the catalogue as
+# CSV (KeyError / TypeError / ValueError), or the `WienerLinienApiError` the
+# loader raises when both sources are out. Coordinators that treat the catalogue as
 # optional catch exactly this set, so a new failure mode is added here once.
 CATALOGUE_LOAD_ERRORS: tuple[type[Exception], ...] = (
     WienerLinienApiError,
@@ -473,14 +471,14 @@ async def async_get_catalogue(hass: HomeAssistant) -> StaticCatalogue:
 
     The first caller triggers the actual `async_load_catalogue` and stores
     the in-flight Task in `hass.data[DOMAIN]`. Concurrent callers (the
-    config flow, every coordinator's `async_setup`, the periodic refresh)
+    config flow, every coordinator's `_async_setup`)
     await the same Task and pay zero additional download cost. Once the
     Task resolves, the StaticCatalogue replaces it in domain_data so
     subsequent calls are O(1).
 
     This is the entry point coordinators / config-flow should use; the
-    underlying `async_load_catalogue` stays public for the periodic
-    refresher and tests that exercise the load path directly.
+    underlying `async_load_catalogue` stays public for tests that exercise
+    the load path directly.
     """
     domain_data = hass.data.setdefault(DOMAIN, {})
     cached = domain_data.get(CATALOGUE_KEY)
@@ -493,8 +491,7 @@ async def async_get_catalogue(hass: HomeAssistant) -> StaticCatalogue:
 
     # `hass.async_create_background_task` over raw `asyncio.create_task`
     # so HA's task tracker sees this as a domain task — auto-cancelled
-    # on HA shutdown, surfaced in the developer-tools task list under
-    # the supplied name. The task is awaited inline (concurrent callers
+    # on HA shutdown. The task is awaited inline (concurrent callers
     # find it via `domain_data[CATALOGUE_KEY]` and await the same one),
     # so the "background" label is about lifecycle ownership, not
     # fire-and-forget semantics.
@@ -620,7 +617,7 @@ def _has_stale_line_labels(index: TripPatternIndex) -> bool:
 async def async_load_catalogue(hass: HomeAssistant) -> StaticCatalogue:
     """Return the current static catalogue, loading from cache or network.
 
-    If both cache and network are unavailable, raises RuntimeError.
+    If both cache and network are unavailable, raises WienerLinienApiError.
 
     When the cache predates the additive `trip_patterns` field,
     schedules a *background* refetch and returns the stale cache
@@ -669,7 +666,7 @@ async def async_load_catalogue(hass: HomeAssistant) -> StaticCatalogue:
                 ),
                 # Cache predates GTFS routes.txt — refresh so the card
                 # isn't stuck on the fallback palette until the next
-                # weekly tick.
+                # weekly refresh.
                 (tp is not None and not tp.colors_by_line, "missing route colours"),
                 # Cache predates `REALTIME_LINE_LABELS` (or the table has
                 # grown since it was written), so it still carries the
@@ -752,9 +749,9 @@ async def _async_background_refresh(
         raise
     except Exception as err:  # noqa: BLE001 — background task safety net
         # Network, parse, schema-surprise — none should crash the
-        # integration. Log + retry on the next weekly tick.
+        # integration. Log + retry on the next daily check.
         _LOGGER.warning(
-            "Background refresh failed (%s: %s); will retry on the next weekly tick",
+            "Background refresh failed (%s: %s); will retry on the next daily check",
             type(err).__name__,
             err,
         )
@@ -822,7 +819,7 @@ async def async_refresh_catalogue(hass: HomeAssistant) -> StaticCatalogue | None
         _LOGGER.warning("Static catalogue refresh failed, keeping cache: %s", err)
         return None
 
-    # Every refresh now rewrites the Store. There is no unchanged fast path
+    # Every refresh rewrites the Store. There is no unchanged fast path
     # to skip it: the upstream never answers 304, so `_fetch_and_build`
     # always returns a freshly parsed catalogue. The write is one file per
     # week, so buying a skip with a content hash isn't worth the branch.
@@ -1252,7 +1249,7 @@ def _parse_trip_patterns(
 
 
 # Wiener Linien GTFS publishes two agencies in routes.txt: `04` is Wiener
-# Linien proper, `03` is Wiener Lokalbahnen (WLB / Badener Bahn). On a
+# Linien proper, `03` is Wiener Lokalbahnen (WLB / Badner Bahn). On a
 # label collision we prefer `04` so the "11" tram colour, not the WLB
 # "BB" navy, wins for the Wiener Linien customers this integration
 # primarily serves.
@@ -1441,7 +1438,7 @@ def stops_ahead_for_match(
     # (Floridsdorf pattern truncated at Michelbeuern).
     #
     # Match uses the live `towards`'s primary segment — Wiener Linien
-    # often appends a sub-stop descriptor with " - " or " (" (e.g.
+    # often appends a sub-stop descriptor with " - ", " (" or ", " (e.g.
     # "Michelbeuern - AKH", "Wien Mitte (Landstr.)"). Stripping to the
     # first segment lets it substring-match the catalogue's canonical
     # station name. Match is one-directional (primary substring of
@@ -1633,7 +1630,7 @@ def _shared_route(
 
     `fahrwegverlaeufe` lists every variant a line has run: diversions,
     depot runs, loops. Several end at the same terminus, and the longest
-    of them, which this used to pick, is often a rare one: tram 6 from
+    of them is often a rare one: tram 6 from
     Eichenstraße to Geiereckstraße came out via Hauptbahnhof and Quartier
     Belvedere (pattern 132) instead of Knöllgasse and Quellenplatz, where
     the trams run; 30 to Stammersdorf via Am Spitz and Nordbrücke. The

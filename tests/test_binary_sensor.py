@@ -18,7 +18,7 @@ from homeassistant.const import CONF_SCAN_INTERVAL, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
@@ -236,7 +236,7 @@ async def test_entity_identity_is_frozen(hass: HomeAssistant) -> None:
     assert sensor.device_class is BinarySensorDeviceClass.PROBLEM
     assert sensor.attribution == ATTRIBUTION
     assert sensor.device_info is not None
-    assert sensor.device_info["identifiers"] == {(DOMAIN, entry.entry_id)}
+    assert sensor.device_info.identifiers == {(DOMAIN, entry.entry_id)}
 
 
 async def test_platform_registers_the_entity(hass: HomeAssistant, mock_fetch) -> None:

@@ -8,10 +8,9 @@ import { sorted } from "../utils.js";
 // `sensor.westbahnhof_abfahrten`), so we fingerprint on the structural
 // attributes the integration always emits:
 //   diva (int)  +  departures (array)  +  next_by_line (record)
-// All three together don't appear on any non-WL sensor — the previous
-// substring match on `attribution.includes("wiener linien")` could
-// false-positive on any third-party integration whose attribution
-// happened to mention Wiener Linien (e.g. a custom dashboard widget,
+// All three together don't appear on any non-WL sensor, while a match on the
+// attribution text would also hit any third-party integration that
+// happens to mention Wiener Linien (e.g. a custom dashboard widget,
 // a derived template sensor). The structural keys come from the stop
 // sensor's `extra_state_attributes` property (sensor.py) and are unique
 // to our sensor shape.
@@ -24,6 +23,36 @@ export function findWienerLinienEntities(hass: HomeAssistant | undefined): strin
       !!attrs.next_by_line &&
       typeof attrs.next_by_line === "object",
   );
+}
+
+/** Whether an entity is a stop sensor, the only kind a departure board can
+ *  show: the integration also owns the route sensors. By the registry, so a
+ *  stop that is unavailable right now, and has no attributes, still counts. */
+export function isStopSensor(hass: HomeAssistant | undefined, eid: string): boolean {
+  const entry = hass?.entities?.[eid];
+  return (
+    eid.startsWith("sensor.") &&
+    entry?.platform === "wiener_linien_austria" &&
+    entry.translation_key === "stop"
+  );
+}
+
+/** The stop a new board starts with. `unused` is what the card picker passes:
+ *  the entities no card on this dashboard shows yet, so a second board gets
+ *  the second stop. Among those, one with departures, so that the preview has
+ *  something to show. */
+export function stubStop(
+  hass: HomeAssistant | undefined,
+  unused: readonly string[] = [],
+): string | undefined {
+  const stops = findWienerLinienEntities(hass);
+  const fresh = stops.filter((eid) => unused.includes(eid));
+  const pool = fresh.length > 0 ? fresh : stops;
+  const busy = (eid: string): boolean => {
+    const attrs = hass?.states[eid]?.attributes as WienerLinienAttrs | undefined;
+    return (attrs?.departures?.length ?? 0) > 0;
+  };
+  return pool.find(busy) ?? pool[0];
 }
 
 /** The entity ids a departure-board editor's picker offers: every stop
@@ -112,14 +141,9 @@ export function lineColorsFor(
 // card-wide palette, traffic/elevator notice badges aggregated over
 // every configured stop, and the editor's colour picker.
 //
-// This used to be `firstLineColorsMap` — first non-empty map wins —
-// which was correct only while every sensor published the identical
-// full GTFS catalogue (179 lines, ~7 KB, byte-for-byte the same on
-// every entity). As of v2.0.0 each sensor publishes only the lines it
-// can actually be asked to colour, so two stops legitimately carry
-// different maps and taking one of them would paint the other's lines
-// with the neutral fallback. Merging is also what the old code MEANT:
-// it assumed one map covered every stop on the card.
+// Each sensor publishes only the lines it can be asked to colour, so two
+// stops carry different maps, and taking one of them would paint the other's
+// lines with the neutral fallback.
 //
 // Earlier entities win on key collision, which is arbitrary and safe —
 // the values come from the same GTFS `routes.txt` for every stop, so a

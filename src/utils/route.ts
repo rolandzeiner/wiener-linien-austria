@@ -5,6 +5,7 @@
 import { filterPassthrough } from "./config.js";
 import { findSensors } from "./entities.js";
 import { lineTypeIcon } from "./mot.js";
+import { viennaParts } from "./time.js";
 import type {
   AdhocStopOption,
   HomeAssistant,
@@ -387,23 +388,6 @@ export function viennaClock(iso: string | null | undefined): string {
     hourCycle: "h23",
     timeZone: "Europe/Vienna",
   }).format(ts);
-}
-
-const VIENNA_PARTS = new Intl.DateTimeFormat("en-GB", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: "Europe/Vienna",
-});
-
-/** `{year, month, day, hour, minute}` of an instant on a Vienna wall clock. */
-function viennaParts(ms: number): Record<string, string> {
-  const parts: Record<string, string> = {};
-  for (const part of VIENNA_PARTS.formatToParts(ms)) parts[part.type] = part.value;
-  return parts;
 }
 
 /** A `datetime-local` value ("2026-09-15T07:35") for `nowMs` on the Vienna

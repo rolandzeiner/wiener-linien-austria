@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { delayMinutes, formatClock, formatDate } from "./time.js";
+import { delayMinutes, formatClock, formatDate, formatTime } from "./time.js";
 
 describe("delayMinutes", () => {
   it("reports the signed difference in whole minutes", () => {
@@ -23,9 +23,9 @@ describe("delayMinutes", () => {
 });
 
 describe("formatClock", () => {
-  it("pads to HH:MM", () => {
-    const d = new Date(2026, 8, 7, 9, 5);
-    expect(formatClock(d.toISOString())).toBe("09:05");
+  it("pads to HH:MM, in Vienna whatever the browser's zone", () => {
+    expect(formatClock("2026-09-07T07:05:00Z")).toBe("09:05");
+    expect(formatClock("2026-12-31T23:05:00Z")).toBe("00:05");
   });
 
   it("returns null instead of painting NaN:NaN", () => {
@@ -36,8 +36,8 @@ describe("formatClock", () => {
 });
 
 describe("formatDate — PHP-style tokens", () => {
-  // Fixed local date: Monday 2026-09-07, 08:07:09.
-  const d = new Date(2026, 8, 7, 8, 7, 9);
+  // Monday 2026-09-07, 08:07:09 in Vienna.
+  const d = new Date("2026-09-07T08:07:09+02:00");
 
   it("formats day and month tokens, padded and unpadded", () => {
     expect(formatDate(d, "d")).toBe("07");
@@ -59,13 +59,20 @@ describe("formatDate — PHP-style tokens", () => {
   });
 
   it("wraps 12-hour tokens correctly at midnight, noon and 13:00", () => {
-    const at = (h: number): Date => new Date(2026, 8, 7, h, 0, 0);
+    const at = (h: number): Date => new Date(Date.UTC(2026, 8, 7, h - 2));
     expect(formatDate(at(0), "h")).toBe("12");
     expect(formatDate(at(0), "g")).toBe("12");
     expect(formatDate(at(12), "h")).toBe("12");
     expect(formatDate(at(13), "h")).toBe("01");
     expect(formatDate(at(13), "g")).toBe("1");
     expect(formatDate(at(23), "g")).toBe("11");
+  });
+
+  it("takes the day from Vienna, not from the browser's zone", () => {
+    // 23:30 UTC on New Year's Eve is half past midnight in Vienna.
+    const newYear = new Date("2026-12-31T23:30:00Z");
+    expect(formatDate(newYear, "d.m.Y H:i")).toBe("01.01.2027 00:30");
+    expect(formatDate(newYear, "l j F y", "en")).toBe("Friday 1 January 27");
   });
 
   it("passes separators and unknown characters through untouched", () => {
@@ -90,5 +97,18 @@ describe("formatDate — PHP-style tokens", () => {
     expect(formatDate(d, "F", "en")).toBe("September");
     // German is the default locale for this integration.
     expect(formatDate(d, "l", "de")).toBe("Montag");
+  });
+});
+
+describe("formatTime", () => {
+  it("shows an outage's times on Vienna's clock, in winter and in summer", () => {
+    expect(formatTime("2026-11-12T19:45:00Z")).toBe("12.11., 20:45");
+    expect(formatTime("2026-07-01T22:30:00Z")).toBe("02.07., 00:30");
+    expect(formatTime("2026-07-01T22:30:00Z", "en")).toBe("02/07, 00:30");
+  });
+
+  it("leaves what it can't read as it came", () => {
+    expect(formatTime(null)).toBe("");
+    expect(formatTime("bis auf Weiteres")).toBe("bis auf Weiteres");
   });
 });

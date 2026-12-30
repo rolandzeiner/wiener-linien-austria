@@ -13,8 +13,33 @@ export function delayMinutes(
   return Math.round((real - planned) / 60_000);
 }
 
-// Format an ISO string with the browser's locale; falls back to the raw
-// string on parse failure so upstream-injected oddities don't crash render.
+// Every clock time and date a card shows is Vienna time, whatever zone the
+// dashboard's browser sits in: a wall tablet set to UTC, or a phone abroad,
+// still reads the station's clock and the operator's own times.
+const TIME_ZONE = "Europe/Vienna";
+
+// Constructing an Intl.DateTimeFormat costs far more than formatting with it.
+const VIENNA_PARTS = new Intl.DateTimeFormat("en-GB", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: TIME_ZONE,
+});
+
+/** The two-digit `{year, month, day, hour, minute, second}` (the year has
+ *  four) of an instant on a Vienna wall clock. */
+export function viennaParts(at: number | Date): Record<string, string> {
+  const parts: Record<string, string> = {};
+  for (const part of VIENNA_PARTS.formatToParts(at)) parts[part.type] = part.value;
+  return parts;
+}
+
+// Date and time of an ISO string in the user's language; falls back to the
+// raw string on parse failure so upstream-injected oddities don't crash render.
 export function formatTime(iso: string | null | undefined, lang = "de"): string {
   if (!iso) return "";
   const ts = Date.parse(iso);
@@ -25,25 +50,26 @@ export function formatTime(iso: string | null | undefined, lang = "de"): string 
       minute: "2-digit",
       day: "2-digit",
       month: "2-digit",
+      timeZone: TIME_ZONE,
     });
   } catch {
     return iso;
   }
 }
 
-// Station-signage clock chip: HH:MM in the viewer's local time. Returns
+// Station-signage clock chip: HH:MM. Returns
 // null on missing/unparseable input so the caller can omit the chip
 // instead of painting "NaN:NaN". Shared by the retro + flap header clocks.
 export function formatClock(serverTime: string | null | undefined): string | null {
   if (!serverTime) return null;
   const ts = Date.parse(serverTime);
   if (!Number.isFinite(ts)) return null;
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const p = viennaParts(ts);
+  return `${p["hour"]}:${p["minute"]}`;
 }
 
 // PHP-style date formatter — supports the subset of date() tokens the
-// retro card header chip exposes. Locale-aware weekday / month names
+// station-header strip exposes. Locale-aware weekday / month names
 // route through Intl so a user picking `l` ("Monday" in English /
 // "Montag" in German) gets the right form for their HA language.
 //
@@ -60,17 +86,15 @@ export function formatClock(serverTime: string | null | undefined): string | nul
 //   \X - literal X (escape: backslash passes the next char through)
 // Any other character is emitted as-is, so separators (".", " ",
 // "/", "," etc.) and literal words pass through naturally.
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 export function formatDate(date: Date, format: string, lang = "de"): string {
   if (!format) return "";
   const locale = lang === "en" ? "en-GB" : "de-AT";
-  const weekdayLong = (): string => date.toLocaleDateString(locale, { weekday: "long" });
-  const weekdayShort = (): string => date.toLocaleDateString(locale, { weekday: "short" });
-  const monthLong = (): string => date.toLocaleDateString(locale, { month: "long" });
-  const monthShort = (): string => date.toLocaleDateString(locale, { month: "short" });
+  const name = (options: Intl.DateTimeFormatOptions): string =>
+    date.toLocaleDateString(locale, { ...options, timeZone: TIME_ZONE });
+  const parts = viennaParts(date);
+  const padded = (part: string): string => parts[part] ?? "";
+  const plain = (part: string): string => String(Number(parts[part]));
+  const hour12 = (): number => ((Number(parts["hour"]) + 11) % 12) + 1;
   let result = "";
   let i = 0;
   while (i < format.length) {
@@ -83,52 +107,52 @@ export function formatDate(date: Date, format: string, lang = "de"): string {
     }
     switch (c) {
       case "d":
-        result += pad2(date.getDate());
+        result += padded("day");
         break;
       case "j":
-        result += String(date.getDate());
+        result += plain("day");
         break;
       case "D":
-        result += weekdayShort();
+        result += name({ weekday: "short" });
         break;
       case "l":
-        result += weekdayLong();
+        result += name({ weekday: "long" });
         break;
       case "m":
-        result += pad2(date.getMonth() + 1);
+        result += padded("month");
         break;
       case "n":
-        result += String(date.getMonth() + 1);
+        result += plain("month");
         break;
       case "M":
-        result += monthShort();
+        result += name({ month: "short" });
         break;
       case "F":
-        result += monthLong();
+        result += name({ month: "long" });
         break;
       case "Y":
-        result += String(date.getFullYear());
+        result += padded("year");
         break;
       case "y":
-        result += pad2(date.getFullYear() % 100);
+        result += padded("year").slice(-2);
         break;
       case "H":
-        result += pad2(date.getHours());
+        result += padded("hour");
         break;
       case "G":
-        result += String(date.getHours());
+        result += plain("hour");
         break;
       case "h":
-        result += pad2(((date.getHours() + 11) % 12) + 1);
+        result += String(hour12()).padStart(2, "0");
         break;
       case "g":
-        result += String(((date.getHours() + 11) % 12) + 1);
+        result += String(hour12());
         break;
       case "i":
-        result += pad2(date.getMinutes());
+        result += padded("minute");
         break;
       case "s":
-        result += pad2(date.getSeconds());
+        result += padded("second");
         break;
       default:
         result += c ?? "";

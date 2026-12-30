@@ -7,7 +7,7 @@ from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.wiener_linien_austria.batch import BatchResult
 from custom_components.wiener_linien_austria.const import (
@@ -70,7 +70,7 @@ def _make_departures() -> list[Departure]:
 
 
 # ---------------------------------------------------------------------------
-# Sensor attribute hydrogen bomb — state, attrs, device_info, unique_id
+# Sensor attributes: state, attrs, device_info, unique_id
 # ---------------------------------------------------------------------------
 
 
@@ -215,11 +215,11 @@ async def test_device_info_fields(hass: HomeAssistant) -> None:
     sensor = WienerLinienStopSensor(coordinator, entry)
     info = sensor.device_info
     assert info is not None
-    assert info["name"] == "Stephansplatz"
-    assert info["manufacturer"] == "Wiener Linien"
-    assert info["model"] == "Abfahrtsmonitor"
-    assert info["configuration_url"] == "https://www.wienerlinien.at/"
-    assert (DOMAIN, entry.entry_id) in info["identifiers"]
+    assert info.name == "Stephansplatz"
+    assert info.manufacturer == "Wiener Linien"
+    assert info.model == "Abfahrtsmonitor"
+    assert info.configuration_url == "https://www.wienerlinien.at/"
+    assert (DOMAIN, entry.entry_id) in info.identifiers
 
 
 async def test_attributes_carry_attribution_and_identity(hass: HomeAssistant) -> None:
@@ -230,12 +230,12 @@ async def test_attributes_carry_attribution_and_identity(hass: HomeAssistant) ->
         departures=_make_departures(), server_time="2026-04-20T14:40:00+0200"
     )
     coordinator = _make_coordinator(hass, entry, data)
-    # Coordinates flow from the static catalogue via async_setup. Set them
-    # directly to avoid the async_setup round-trip in this attribute test.
+    # Coordinates come from the static catalogue in `_async_setup`. Set them
+    # directly to leave that out of this attribute test.
     coordinator._latitude = 48.2085
     coordinator._longitude = 16.3726
     sensor = WienerLinienStopSensor(coordinator, entry)
-    # `attribution` is now declared on the entity class via `_attr_attribution`
+    # `attribution` is declared on the entity class via `_attr_attribution`
     # — HA core merges it into `state.attributes` (covered by the end-to-end
     # test below where state.attributes["attribution"] is asserted). It is NOT
     # present in `extra_state_attributes` directly.
@@ -278,8 +278,7 @@ async def test_attributes_next_by_line_and_no_grouped_duplicate(
 ) -> None:
     """next_by_line gives cheap per-line access; we deliberately do NOT publish
     a full `departures_by_line` grouping because it duplicates every departure
-    dict under `departures` and blows past the recorder's 16 KB attribute cap
-    at busy stops."""
+    dict under `departures`, on every state write to the frontend."""
     entry = _make_entry()
     entry.add_to_hass(hass)
     data = MonitorData(departures=_make_departures(), server_time=None)
@@ -352,16 +351,13 @@ async def test_line_colors_is_scoped_to_the_lines_this_stop_can_render(
 ) -> None:
     """The palette carries the lines this entity can be asked to colour.
 
-    It used to carry the entire GTFS catalogue — 179 lines, 7,242 bytes,
-    byte-identical on every entry in the install. The scope below is the
-    contract, and each term is here because something renders it:
+    Each term of the scope is here because something renders it:
 
       * `lines_at_stop` — departure chips and the editor's colour picker
       * live departure lines — belt-and-braces against a live feed that
         names something the weekly catalogue doesn't
       * `stops_ahead[].lines` — transfer chips for lines at OTHER stops,
-        which is the case that made publishing unscoped correct until
-        the cards learned to merge palettes across entities
+        which the cards merge across entities
       * `traffic_info` / `elevator_info` `related_lines` — notice badges,
         which routinely name lines that don't serve this stop
 
@@ -560,23 +556,21 @@ async def test_sensor_state_present_after_setup(
 
     registry = er.async_get(hass)
     entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-    # Select by domain, not by position: the entry now owns a binary_sensor
+    # Select by domain, not by position: the entry owns a binary_sensor
     # too and registry order is not the setup order.
     stop_entity = next(e for e in entities if e.domain == "sensor")
     state = hass.states.get(stop_entity.entity_id)
     assert state is not None
-    # State is the next countdown; exact value depends on fixture contents.
-    # The fixture's smallest countdown is 0 so the state is stringified "0".
     assert state.attributes["attribution"] == ATTRIBUTION
     assert state.attributes["diva"] == 60201012
     assert len(state.attributes["departures"]) >= 1
 
 
 async def test_attributes_cap_at_max_departures(hass: HomeAssistant) -> None:
-    """`departures` is capped at MAX_DEPARTURES_IN_ATTRS to stay under the
-    recorder's 16 KB attribute limit at busy multi-line stops (Stephansplatz
-    tracks U1/U3/U4 ≈ ~40 entries). If this cap regresses the recorder
-    silently truncates and state history goes weird — this is the canary."""
+    """`departures` is capped at MAX_DEPARTURES_IN_ATTRS.
+
+    It bounds what every state write pushes to the frontend at a busy stop
+    with several lines."""
     entry = _make_entry()
     entry.add_to_hass(hass)
     many = [
@@ -851,7 +845,7 @@ async def test_stale_feed_yields_unknown_state_and_signals(
 
     registry = er.async_get(hass)
     entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-    # Select by domain, not by position: the entry now owns a binary_sensor
+    # Select by domain, not by position: the entry owns a binary_sensor
     # too and registry order is not the setup order.
     stop_entity = next(e for e in entities if e.domain == "sensor")
     state = hass.states.get(stop_entity.entity_id)
@@ -866,20 +860,12 @@ async def test_stale_feed_yields_unknown_state_and_signals(
 async def test_line_colors_refresh_lands_on_the_next_tick_not_the_next_read(
     hass: HomeAssistant,
 ) -> None:
-    """Pins what `_line_colors` actually does, which is not what it said.
+    """A background trip-pattern refresh shows on the next coordinator tick.
 
-    Its docstring claimed a background trip-pattern refresh was picked up
-    "on the very next sensor read". It is not: `_line_colors` runs inside
-    `extra_state_attributes`, whose result is memoised on the coordinator,
-    and `static.async_set_cached_catalogue` publishes a new catalogue
-    without invalidating that cache. So a refresh lands on the next
-    coordinator tick — bounded by the entry's scan interval, 60 s by
-    default and up to 600 s at the ceiling.
-
-    That is fine for data on a weeks-to-months cadence, and the docstring
-    is now honest about it. This test is here so the next person to
-    "optimise" the cache finds out which of the two behaviours is the
-    documented one.
+    `_line_colors` runs inside `extra_state_attributes`, whose result is
+    memoised on the coordinator, and `static.async_set_cached_catalogue`
+    publishes a new catalogue without invalidating that cache. That is fine
+    for data that changes over weeks.
     """
     from custom_components.wiener_linien_austria.const import ENTRY_COUNT_KEY
     from custom_components.wiener_linien_austria.static import (
@@ -903,7 +889,7 @@ async def test_line_colors_refresh_lands_on_the_next_tick_not_the_next_read(
                 means_by_line={},
                 # Anchored on `lines_at_stop`, not on live departures: the
                 # tick below pushes an empty board, and `line_colors` is
-                # now scoped to what the entity can render. Without this
+                # scoped to what the entity can render. Without this
                 # the palette would empty for that reason rather than the
                 # caching reason under test.
                 lines_at_diva={diva: ("U1",)},
@@ -928,13 +914,9 @@ async def test_line_colors_refresh_lands_on_the_next_tick_not_the_next_read(
     # ...and the very next read still serves the memoised payload.
     assert sensor.extra_state_attributes["line_colors"] == {"U1": {"bg": "E20D17"}}
 
-    # A coordinator tick is what drops the cache — and specifically
-    # `batch_apply`, the path the shared group timer actually uses.
-    # Note that stock `async_set_updated_data` on its own does NOT
-    # invalidate: invalidation lives in `batch_apply` / `_async_update_data`
-    # / `batch_set_error`, which call it before pushing. Any future code
-    # path that pushes state without going through one of those three
-    # would leave this cache stale indefinitely.
+    # A coordinator tick drops the cache: `batch_apply` is the path the
+    # shared group timer uses. `async_set_updated_data` on its own does not
+    # invalidate it.
     coordinator.batch_apply(BatchResult(body={}, server_time=None))
     assert sensor.extra_state_attributes["line_colors"] == {"U1": {"bg": "FFFFFF"}}
 

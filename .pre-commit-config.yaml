@@ -18,7 +18,7 @@ repos:
         args: [--fix]
       - id: ruff-format
   # mypy runs from the repo's venv, the one CONTRIBUTING sets up, so it checks
-  # against the Home Assistant the tests run on (the one PHACC pins) and with
+  # against the Home Assistant the tests run on (the one the test package pins) and with
   # the mypy the `==` pin installed. A mirrors-mypy hook builds its own env
   # with the newest Home Assistant instead, and that build can fail inside a
   # commit: habluetooth 7.2.2 ships only an sdist, and its poetry-core build

@@ -60,6 +60,11 @@ from .const import (
     DEFAULT_ROUTE_TYPE,
     DEFAULT_WALK_SPEED,
     EXCLUDABLE_MEANS,
+    LINE_TYPE_BUS_DAY,
+    LINE_TYPE_BUS_NIGHT,
+    LINE_TYPE_METRO,
+    LINE_TYPE_S_BAHN,
+    LINE_TYPE_TRAM,
     MAX_CHANGES_ANY,
     ROUTE_KEEP_DEPARTED_SECONDS,
     ROUTE_TYPES,
@@ -82,11 +87,11 @@ _RISK_RANK: Final[dict[str, int]] = {"ok": 0, "tight": 1, "at_risk": 2}
 # shows. Codes per the interface description, §5.2 "Fahrtoptionen (6)".
 _MOT_TYPES: Final[dict[str, str]] = {
     "0": "ptTrain",
-    "1": "ptTrainS",
-    "2": "ptMetro",
-    "3": "ptTram",  # Stadtbahn — the Badner Bahn (WLB)
-    "4": "ptTram",
-    "5": "ptBusCity",
+    "1": LINE_TYPE_S_BAHN,
+    "2": LINE_TYPE_METRO,
+    "3": LINE_TYPE_TRAM,  # Stadtbahn — the Badner Bahn (WLB)
+    "4": LINE_TYPE_TRAM,
+    "5": LINE_TYPE_BUS_DAY,
     "6": "ptBusRegion",
     "7": "ptBusRegion",
     "8": "ptCableCar",
@@ -94,10 +99,9 @@ _MOT_TYPES: Final[dict[str, str]] = {
     "10": "ptBusOnDemand",
 }
 # EFA marks walking legs with these mode `type` values (99 = footpath,
-# 100 = walking to/from a stop, 105 = "Umstieg" transfer walk). Not seen in
-# stop-to-stop answers so far — transfers arrive as a `footpath` block on
-# the arriving leg instead — but handled so a changed answer shape degrades
-# into a walk leg rather than a nameless vehicle.
+# 100 = walking to/from a stop, 105 = "Umstieg" transfer walk). They occur in
+# step-free answers; other transfers arrive as a `footpath` block on the
+# arriving leg.
 _WALK_MODE_TYPES: Final = frozenset({"99", "100", "105"})
 
 # The impaired-mobility options that make the server plan step-free
@@ -427,9 +431,8 @@ def build_trip_params(
     """Build the query string for one trip request.
 
     `when` must already be Vienna wall-clock time — the server reads
-    `itdDate` / `itdTime` in its own zone. A list of pairs rather than a
-    dict because `exclMOT_<code>` may repeat the checkbox shape once per
-    excluded mode.
+    `itdDate` / `itdTime` in its own zone. A list of pairs, as
+    `fetch_routing` takes them.
 
     The options keep the station list's DIVAs. The server is asked with its
     own (`stop_corrections.planner_diva`): it doesn't plan from all the list's.
@@ -503,7 +506,7 @@ async def async_fetch_trip_body(
             {"error_type": err.error_type, "error": err.error},
         ) from err
     except ApiPayloadError as err:
-        # Status stays "200" as it always read: any 2xx means the same here.
+        # Status "200" for any 2xx.
         raise RoutingError(
             "api_invalid_response", {"status": "200", "error": err.error}
         ) from err
@@ -772,8 +775,8 @@ def _vehicle_type(mode: Mapping[str, Any]) -> str:
     """Map the EFA mode onto the cards' vehicle-type vocabulary."""
     mapped = _MOT_TYPES.get(str(mode.get("code") or ""), "ptOther")
     product = str(mode.get("product") or "").casefold()
-    if mapped == "ptBusCity" and "nacht" in product:
-        return "ptBusNight"
+    if mapped == LINE_TYPE_BUS_DAY and "nacht" in product:
+        return LINE_TYPE_BUS_NIGHT
     return mapped
 
 

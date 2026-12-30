@@ -8,21 +8,22 @@ route), registered via a single ``JSModuleRegistration`` instance.
 
 ``resources`` itself is a ``ResourceYAMLCollection |
 ResourceStorageCollection`` union; the type-only import + ``cast``
-below narrow it for storage-only mutation calls without a runtime
-dependency on the typed class existing on every HA version.
+below narrow it for storage-only mutation calls.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from homeassistant.components.http import (  # type: ignore[attr-defined,unused-ignore]
     StaticPathConfig,
 )
+from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.event import async_call_later
+from homeassistant.util.hass_dict import HassKey
 
 from .const import (
     CARD_FILENAME,
@@ -41,19 +42,8 @@ from .const import (
     ROUTE_CARD_VERSION,
 )
 
-# Older HA installs lacked LOVELACE_DATA — fall back to the bare-string
-# lookup. Compound ignore covers `attr-defined` (older HA) and
-# `unused-ignore` (newer HA where the symbol IS exported).
-try:
-    from homeassistant.components.lovelace.const import (  # type: ignore[attr-defined,unused-ignore]
-        LOVELACE_DATA,
-    )
-except ImportError:  # pragma: no cover — fallback for HA before LOVELACE_DATA shipped
-    LOVELACE_DATA = None  # type: ignore[assignment,unused-ignore]
-
 # Type-only import — `ResourceStorageCollection` is referenced in the
-# `cast()` string literal, never at runtime, so older HA installs
-# without this submodule layout still load this file.
+# `cast()` string literal, never at runtime.
 if TYPE_CHECKING:
     from homeassistant.components.lovelace.resources import (
         ResourceStorageCollection,
@@ -61,13 +51,9 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# Cap on _async_wait_for_lovelace_resources retry ticks. Each tick is 5s,
-# so 60 ticks = 5 min. Reaching the cap means Lovelace's resource loader
-# never flipped `loaded` — broken storage, YAML-mode race during reload,
-# or future Lovelace internals change. Cheaper to surface the bad state
-# with one warning than poll forever.
-_LOVELACE_LOAD_RETRY_MAX = 60
-_LOVELACE_LOAD_RETRY_INTERVAL_S = 5
+# One lock for every integration that carries this module, so the key is the
+# same in all of them. See _async_load_resources.
+_RESOURCES_LOCK: HassKey[asyncio.Lock] = HassKey("rz_lovelace_resources_lock")
 
 
 class CardModule(NamedTuple):
@@ -97,25 +83,21 @@ class JSModuleRegistration:
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the registrar."""
         self.hass = hass
-        # Prefer the typed HassKey — the bare string lookup is what HA
-        # core can rename without notice.
-        if LOVELACE_DATA is not None:
-            self.lovelace = self.hass.data.get(LOVELACE_DATA)
-        else:
-            self.lovelace = self.hass.data.get("lovelace")
+        self.lovelace = self.hass.data.get(LOVELACE_DATA)
 
     async def async_register(self) -> None:
         """Register frontend resources."""
         # `http` is a soft dependency via manifest `after_dependencies`, so
-        # it may not be loaded in the pytest env (pytest-homeassistant-custom-
-        # component does not bootstrap `http` automatically). Skip instead of
-        # crashing when absent — production installs always have it loaded.
+        # it may not be loaded in the pytest env (pytest-homeassistant does
+        # not bootstrap `http` automatically). Skip instead of crashing when
+        # absent — production installs always have it loaded.
         if getattr(self.hass, "http", None) is None:
             _LOGGER.debug("http component not available; skipping card registration")
             return
         await self._async_register_paths()
         if self.lovelace is not None and self._is_storage_mode():
-            await self._async_wait_for_lovelace_resources()
+            await self._async_load_resources()
+            await self._async_register_modules()
 
     def _is_storage_mode(self) -> bool:
         """Read the LovelaceData storage-vs-yaml field.
@@ -148,8 +130,7 @@ class JSModuleRegistration:
             # `?v={version}` (see `_async_upsert_resource`) and the version
             # comes from manifest.json — so a release changes the URL and the
             # long max-age never has to be invalidated. Without it all four
-            # bundles (~574 KB raw, 2026-09-14) are re-fetched on every
-            # dashboard boot.
+            # bundles are re-fetched on every dashboard boot.
             #
             # The cost is local: dev-push rsyncs a rebuilt bundle to the same
             # URL with the same `?v=`, so card iteration now needs a hard
@@ -167,20 +148,20 @@ class JSModuleRegistration:
         # to invalidate it short of a manual cache wipe. Versioned asset gets
         # the long cache; unversioned one does not.
         fonts_dir = Path(__file__).parent / "www" / FONTS_DIRNAME
-        if fonts_dir.is_dir():
-            configs.append(StaticPathConfig(FONTS_URL, str(fonts_dir), False))
         if not configs:
             # No card JS at all on disk — the integration's user-visible
             # surface (all four Lovelace cards) is broken.
             # Promote from the per-file warning to a single error so the
             # condition is loud in the integration log instead of silent.
-            if JSMODULES:
-                _LOGGER.error(
-                    "No Lovelace card bundles found in www/ — expected: %s. "
-                    "The integration will load but cards won't render. "
-                    "Reinstall via HACS or rebuild from source.",
-                    [filename for _, _, filename in JSMODULES],
-                )
+            _LOGGER.error(
+                "No Lovelace card bundles found in www/ — expected: %s. "
+                "The integration will load but cards won't render. "
+                "Reinstall via HACS or rebuild from source.",
+                [filename for _, _, filename in JSMODULES],
+            )
+        if fonts_dir.is_dir():
+            configs.append(StaticPathConfig(FONTS_URL, str(fonts_dir), False))
+        if not configs:
             return
         try:
             await self.hass.http.async_register_static_paths(configs)
@@ -194,38 +175,18 @@ class JSModuleRegistration:
                 [c.url_path for c in configs],
             )
 
-    async def _async_wait_for_lovelace_resources(self) -> None:
-        """Wait for Lovelace resources to load, then register every module."""
-        # Guarded by async_register(); narrow the Optional for mypy --strict.
+    async def _async_load_resources(self) -> None:
+        """Have Lovelace read its stored resource list.
+
+        HA reads it only when a client first asks for it. Waiting for that
+        gave the first page opened after an update the old ``?v=`` URL, and
+        with it the old card. HA doesn't guard the read against a second one
+        at the same time: the later one puts the stored list back over
+        whatever the first caller has changed since, hence the lock.
+        """
         assert self.lovelace is not None
-        attempts = 0
-
-        async def _check_loaded(_now: Any) -> None:
-            nonlocal attempts
-            assert self.lovelace is not None
-            if self.lovelace.resources.loaded:
-                await self._async_register_modules()
-                return
-            attempts += 1
-            if attempts >= _LOVELACE_LOAD_RETRY_MAX:
-                _LOGGER.warning(
-                    "Lovelace resources never reported `loaded` after %d × %ds "
-                    "(broken storage, YAML-mode race, or Lovelace internals "
-                    "change?). Giving up — users on storage mode will need to "
-                    "reload the integration once Lovelace is back online.",
-                    _LOVELACE_LOAD_RETRY_MAX,
-                    _LOVELACE_LOAD_RETRY_INTERVAL_S,
-                )
-                return
-            _LOGGER.debug(
-                "Lovelace resources not loaded, retrying in %ds (%d/%d)",
-                _LOVELACE_LOAD_RETRY_INTERVAL_S,
-                attempts,
-                _LOVELACE_LOAD_RETRY_MAX,
-            )
-            async_call_later(self.hass, _LOVELACE_LOAD_RETRY_INTERVAL_S, _check_loaded)
-
-        await _check_loaded(0)
+        async with self.hass.data.setdefault(_RESOURCES_LOCK, asyncio.Lock()):
+            await self.lovelace.resources.async_get_info()
 
     async def _async_register_modules(self) -> None:
         """Register or update every JS module resource."""

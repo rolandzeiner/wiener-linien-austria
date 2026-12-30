@@ -3,13 +3,6 @@
 // Component-level coverage for the three departure-board card entrypoints.
 // The route card and its editor have their own suite, route-card.test.ts.
 //
-// These three files were 6,568 lines when this suite was added — the entire
-// user-visible surface of the integration — and until this test existed not
-// one of them was ever loaded by the suite. That is worse than it sounds: v8 coverage instruments only what a
-// run imports, so the cards were not merely uncovered, they were absent from
-// the coverage report altogether, and the headline percentage was computed
-// over a denominator that excluded the largest files in the tree.
-//
 // Deliberately thin, in the same spirit as editor-smoke.test.ts. It pins the
 // invariants that are load-bearing, silent when broken, and cheap to assert:
 //
@@ -167,6 +160,49 @@ describe("custom element registration", () => {
     for (const [tag] of CARDS) {
       expect(types).toContain(tag);
     }
+  });
+
+  it.each([
+    [MODERN, { entities: ["sensor.b"] }],
+    [RETRO, { entity: "sensor.b" }],
+    [FLAP, { entities: ["sensor.b"] }],
+  ])("the picker suggests %s for a stop sensor, not for a route sensor", (tag, config) => {
+    const entry = (
+      window as unknown as {
+        customCards: Array<{
+          type: string;
+          getEntitySuggestion: (h: HomeAssistant, e: string) => unknown;
+        }>;
+      }
+    ).customCards.find((c) => c.type === tag)!;
+    const platform = "wiener_linien_austria";
+    const hass = {
+      states: {},
+      entities: {
+        "sensor.b": { platform, translation_key: "stop" },
+        "sensor.route": { platform, translation_key: "route" },
+      },
+    } as unknown as HomeAssistant;
+    expect(entry.getEntitySuggestion(hass, "sensor.b")).toEqual({
+      config: { type: `custom:${tag}`, ...config },
+    });
+    expect(entry.getEntitySuggestion(hass, "sensor.route")).toBeNull();
+  });
+
+  it.each([
+    [MODERN, "entities", ["sensor.b"], []],
+    [RETRO, "entity", "sensor.b", ""],
+    [FLAP, "entity", "sensor.b", undefined],
+  ])("a new %s starts with a stop the dashboard doesn't show yet", (tag, key, value, none) => {
+    const Card = customElements.get(tag) as unknown as {
+      getStubConfig(h: HomeAssistant, unused?: string[]): Record<string, unknown>;
+    };
+    const attributes = { diva: 1, next_by_line: {}, departures: [] };
+    const hass = {
+      states: { "sensor.a": { attributes }, "sensor.b": { attributes } },
+    } as unknown as HomeAssistant;
+    expect(Card.getStubConfig(hass, ["sensor.b", "light.x"])[key]).toEqual(value);
+    expect(Card.getStubConfig({ states: {} })[key]).toEqual(none);
   });
 });
 
@@ -475,12 +511,10 @@ describe("lift and escalator outages", () => {
     const el = await mount(MODERN, outageHass(), CARDS[0]![1]);
     const rows = [...shadow(el).querySelectorAll(".alert")];
     expect(rows.map((row) => row.classList.contains("planned"))).toEqual([false, true]);
-    // The card prints the start in the viewer's own time zone, so the
-    // expected text is built the same way: 20:45 here, 19:45 on a UTC runner.
     expect(rows[1]!.querySelector(".outage-planned")?.textContent?.trim()).toBe(
       `Geplant ab ${formatTime(LIFT_PLANNED.time_start, "de")}`,
     );
-    expect(formatTime(LIFT_PLANNED.time_start, "de")).toMatch(/^\d{2}\.11\., \d{2}:45$/);
+    expect(formatTime(LIFT_PLANNED.time_start, "de")).toMatch(/^\d{2}\.11\., 20:45$/);
     expect(rows[0]!.querySelector(".outage-planned")).toBeNull();
   });
 

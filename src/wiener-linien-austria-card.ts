@@ -36,6 +36,8 @@ import {
 import {
   isDisconnected,
   findWienerLinienEntities,
+  isStopSensor,
+  stubStop,
   mergeLineColorsMaps,
   lineColorsFor,
   missingStopIds,
@@ -97,13 +99,10 @@ import "./editor.js";
       name: "Wiener Linien Austria",
       description: pickerText("picker_modern"),
       preview: true,
-      // HA 2026.6 entity-first picker: only suggest this card for
-      // sensors owned by this integration. Older HA ignores the key.
+      // HA 2026.6 entity-first picker: only suggest this card for the
+      // integration's stop sensors. Older HA ignores the key.
       getEntitySuggestion: (hass: HomeAssistant, entityId: string) => {
-        if (!entityId.startsWith("sensor.")) return null;
-        if (hass?.entities?.[entityId]?.platform !== "wiener_linien_austria") {
-          return null;
-        }
+        if (!isStopSensor(hass, entityId)) return null;
         return {
           config: {
             type: "custom:wiener-linien-austria-card",
@@ -115,13 +114,13 @@ import "./editor.js";
   }
 }
 
-// Unknown vehicle types fall back to the bus prefix — most Wien stops
-// are bus stops.
 /** Space kept between a revealed tab and the strip's edge: the width of
  *  the edge fade the scroll arrow sits in. Matches `--wl-tab-fade` in
  *  card-styles.ts. */
 const TAB_FADE_INSET_PX = 56;
 
+// Unknown vehicle types fall back to the bus prefix — most Wien stops
+// are bus stops.
 function platformLabelKey(type: string | undefined): string {
   if (type === LINE_TYPE_METRO || type === LINE_TYPE_S_BAHN) {
     return "platform_short_rail";
@@ -138,12 +137,8 @@ interface StopTimes {
   notice(stopName: string): StationNotice | null;
 }
 
-// Cache `Intl.DateTimeFormat` instances by IANA timezone — building one
-// per call is surprisingly expensive (~hundreds of µs on Safari WebKit),
-// and `_isNightlineHour` is invoked from inside `_renderStopAhead` for
-// every departure on every panel on every render. With a busy 4-stop
-// dashboard that's >150 instantiations per render; caching collapses
-// to a single lookup once the active timezone has been seen.
+// `Intl.DateTimeFormat` instances by IANA timezone: building one costs far
+// more than formatting with it, and `_isNightlineHour` needs one per render.
 const _nightlineHourFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function _nightlineHourFormatter(tz: string): Intl.DateTimeFormat {
@@ -214,7 +209,7 @@ export class WienerLinienAustriaCard extends LitElement {
   // Keyed by `${rowKey}|${stopIndex}` so each stop on each panel keeps
   // its own state. Hub stops (Karlsplatz, Praterstern) have many
   // tram/bus transfers; collapsing them by default keeps the trail
-  // readable, U-Bahn chips always stay inline.
+  // readable, U-Bahn and S-Bahn chips always stay inline.
   @state() private _expandedTransfers = new Set<string>();
   @state() private _expandedNotices = new Set<string>();
   // Scheduled minutes to the stops ahead, per stop (DIVA), for
@@ -313,11 +308,8 @@ export class WienerLinienAustriaCard extends LitElement {
 
   // HA prepends `type:` itself — including it here yields "custom:custom:…".
   // Return type stays partial for the same reason.
-  public static getStubConfig(hass: HomeAssistant): Record<string, unknown> {
-    const entities = findWienerLinienEntities(hass);
-    // entities[0] is `string | undefined` under noUncheckedIndexedAccess —
-    // explicit so an empty discovery doesn't seed the stub with `[undefined]`.
-    const first = entities[0];
+  public static getStubConfig(hass: HomeAssistant, unused: string[] = []): Record<string, unknown> {
+    const first = stubStop(hass, unused);
     return {
       entities: first ? [first] : [],
       max_departures: 6,
@@ -378,8 +370,8 @@ export class WienerLinienAustriaCard extends LitElement {
     this._requestRunTimes();
     // Re-render the QR canvas only on changes that could flip the
     // target URL: panel-open transition, hass change (late-arriving
-    // catalogue coords swap the OSM fallback for a `geo:lat,lon`
-    // link), or config change (user picked a different stop).
+    // catalogue coords give the stop its `geo:` link), or config change
+    // (user picked a different stop).
     // Pre-gating on the relevant property changes keeps `updated()`
     // a no-op for the typical render where nothing QR-relevant moved.
     if (!changed.has("_qrOpenFor") && !changed.has("hass") && !changed.has("_config")) {
@@ -430,7 +422,7 @@ export class WienerLinienAustriaCard extends LitElement {
         text: host.getAttribute("data-qr-text") ?? "",
         radius: 0,
         // ecLevel "H" tolerates ≈30% damage — required because the
-        // MOT-icon overlay obscures ≈18% of the centre modules.
+        // MOT-icon overlay covers ≈9% of the code.
         ecLevel: "H",
         fill: accent,
         background: "#fff",
@@ -748,9 +740,7 @@ export class WienerLinienAustriaCard extends LitElement {
     if (clamped === this._activeTab) return;
     // If the QR panel was open on the previous tab, carry that
     // expanded state to the new tab so the user doesn't have to
-    // re-tap the QR button after switching. Stops a config away
-    // from `layout: tabs` would have at most one station to begin
-    // with, so this only applies in tabs mode by definition.
+    // re-tap the QR button after switching.
     const prevEntity = stops[this._activeTab]?.entity;
     const nextEntity = stops[clamped]?.entity;
     if (prevEntity && nextEntity && this._qrOpenFor === prevEntity) {
@@ -1300,9 +1290,8 @@ export class WienerLinienAustriaCard extends LitElement {
     this._expandedElevator = toggleInSet(this._expandedElevator, key);
   }
 
-  // Shared Enter/Space handler for expander rows whose parent element is
-  // a <div role="button"> rather than a real <button>. The nested markup
-  // of elevator and traffic rows (icons + description spans) is stable
+  // Shared Enter/Space handler for expander rows, which are elements with
+  // role="button" rather than a real <button>. The nested markup is stable
   // with a div, but keyboard users still need activation — Enter and
   // Space both trigger the click-equivalent.
   private _onExpanderKeydown(ev: KeyboardEvent, hasDetail: boolean, activate: () => void): void {
@@ -1328,9 +1317,7 @@ export class WienerLinienAustriaCard extends LitElement {
       items.push(t);
     }
     if (!items.length) return nothing;
-    // Resolve the GTFS palette once per banner render — every sensor
-    // publishes the same catalogue, so the result is identical across
-    // every traffic item. Previously rebuilt per item.
+    // Merged once per banner render: the palette is the same for every notice.
     const lineColors = mergeLineColorsMaps(
       this.hass,
       this._config!.entities.map((s) => s.entity),
@@ -1847,9 +1834,7 @@ export class WienerLinienAustriaCard extends LitElement {
    * is a `<ul>`, so the panel has to be a list item to stay valid) — that
    * is the ONLY difference, and it is why this isn't a single template.
    * Everything else, including the ARIA wiring, is computed once above
-   * the branch: the two used to be separate methods, which is how an
-   * accessibility or expand-state fix could land on one panel and quietly
-   * miss the other.
+   * the branch, so an accessibility or expand-state fix reaches both panels.
    */
   private _renderStopsAheadPanel(
     variant: "hero" | "row",
@@ -1971,9 +1956,7 @@ export class WienerLinienAustriaCard extends LitElement {
     const typeIcon = this._config!.show_type_icon ? lineTypeIcon(d.type) : null;
 
     // Stops-ahead expandability: an empty list means "we matched but you
-    // are at the terminus" — still no panel, no chevron. A truncated list
-    // (head + ellipsis + terminus) renders the same affordance as a full
-    // short list.
+    // are at the terminus" — still no panel, no chevron.
     const { hasStopsAhead, rowKey, expanded, panelId, ariaLabel } = this._expandState(
       d,
       entityId,
@@ -2388,7 +2371,7 @@ export class WienerLinienAustriaCard extends LitElement {
   // uses `time_planned` so panels stay open across polls (countdown ticks
   // every minute and would re-key the row, snapping the panel closed).
   // The hero, hero-companion and row-list paths all key by exactly this
-  // tuple — drift here used to desync expand-state across surfaces.
+  // tuple — drift here would desync expand-state across surfaces.
   private _rowKey(d: DepartureAttr, entityId: string): string {
     const stableId = d.time_planned ?? `cd${d.countdown}`;
     return `${entityId}|${d.line}|${d.direction}|${d.towards ?? ""}|${stableId}`;
@@ -2421,8 +2404,8 @@ export class WienerLinienAustriaCard extends LitElement {
    * Encoded into the QR so phone scanners hand off to whichever maps
    * app the user has set as their default — Apple Maps on iOS,
    * Google Maps / OsmAnd / Organic Maps on Android, Magic Earth, etc.
-   * No vendor preference baked in. Falls back to the HTTPS OSM URL
-   * when we don't have lat/lon (the QR scanner will open the browser).
+   * No vendor preference baked in. Null without coordinates; the QR button
+   * is then not offered.
    */
   private _stopGeoUri(
     stopName: string | undefined,
@@ -2439,7 +2422,7 @@ export class WienerLinienAustriaCard extends LitElement {
   }
 
   /** Same 0fr↔1fr grid-template-rows trick as `.dep-row-detail` /
-   *  `.stops-ahead-detail` so the panel animates to its intrinsic
+   *  `.hero-detail` so the panel animates to its intrinsic
    *  height. */
   private _renderQrPanel(
     entityId: string,
@@ -2661,7 +2644,7 @@ export class WienerLinienAustriaCard extends LitElement {
   // Successive clicks walk through the payload SHAPES the notice renderer
   // has to survive, rather than injecting the same entry repeatedly. Each
   // variant is modelled on a real trafficInfoList entry — including the
-  // malformed ones, which are the whole point: 4 of the 10 live entries
+  // malformed ones, which are the whole point: some live entries
   // carrying HTML glue their facts onto the preceding sentence with no
   // separator, and that path is otherwise unreachable in dev.
   private _devTrafficVariant = 0;
