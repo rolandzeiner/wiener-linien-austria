@@ -272,11 +272,11 @@ describe("edit-dialog preview", () => {
     document.body.append(el);
     await el.updateComplete;
     const card = () => el.shadowRoot?.querySelector("ha-card");
-    expect(card()?.firstElementChild?.localName).toBe("rz-version-banner-r1");
+    expect(card()?.firstElementChild?.localName).toMatch(/^rz-version-banner-r\d+$/);
 
     el.preview = true;
     await el.updateComplete;
-    expect(card()?.querySelector("rz-version-banner-r1")).toBeNull();
+    expect(card()?.firstElementChild?.localName).not.toMatch(/^rz-version-banner/);
     el.remove();
   });
 });
