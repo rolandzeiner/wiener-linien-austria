@@ -465,8 +465,8 @@ direction: both
 | `exit` | `none` | `none`, `regular` (exit), `accessible` (step-free exit), or one of `mdi:exit-run`, `mdi:exit-to-app`, `mdi:door-open`, `mdi:stairs`. |
 | `text` | none | Sign text, such as the next station, up to 64 characters. |
 | `show_wc`, `show_escalator`, `show_elevator` | `false` | Show the WC, escalator and elevator tiles. |
-| `show_clock` | `false` | Shows the time. |
-| `show_date` | `false` | Shows the date. |
+| `show_clock` | `false` | Shows the time in Vienna, whatever zone the device is set to. |
+| `show_date` | `false` | Shows the date in Vienna. |
 | `date_format` | `d.m.Y` | Date format, in PHP style (`d`, `m`, `Y`, `D`, `M` and so on). |
 | `chips` | none | Short text labels, up to 6, each up to 16 characters. |
 | `extra_icons` | none | Up to 3 MDI icons, such as `mdi:parking`. |

@@ -340,8 +340,12 @@ export class WienerLinienAustriaRouteCard extends LitElement {
     return document.createElement(`${ROUTE_CARD_TYPE}-editor`);
   }
 
-  public static getStubConfig(hass: HomeAssistant): Partial<WienerLinienRouteCardConfig> {
-    const first = findRouteEntities(hass)[0];
+  public static getStubConfig(
+    hass: HomeAssistant,
+    unused: string[] = [],
+  ): Partial<WienerLinienRouteCardConfig> {
+    const routes = findRouteEntities(hass);
+    const first = routes.find((eid) => unused.includes(eid)) ?? routes[0];
     return first ? { entity: first } : {};
   }
 

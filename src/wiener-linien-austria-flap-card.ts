@@ -34,6 +34,8 @@ import { countdownOf, filterDepartures, stubDirection } from "./utils/departures
 import {
   allDisconnected,
   findWienerLinienEntities,
+  isStopSensor,
+  stubStop,
   mergeLineColorsMaps,
   missingStopIds,
 } from "./utils/entities.js";
@@ -154,13 +156,10 @@ function breakableStationName(name: string): string {
       name: "Wiener Linien Austria — Flap Board",
       description: pickerText("picker_flap"),
       preview: true,
-      // HA 2026.6 entity-first picker: only suggest this card for
-      // sensors owned by this integration. Older HA ignores the key.
+      // HA 2026.6 entity-first picker: only suggest this card for the
+      // integration's stop sensors. Older HA ignores the key.
       getEntitySuggestion: (hass: HomeAssistant, entityId: string) => {
-        if (!entityId.startsWith("sensor.")) return null;
-        if (hass?.entities?.[entityId]?.platform !== "wiener_linien_austria") {
-          return null;
-        }
+        if (!isStopSensor(hass, entityId)) return null;
         return {
           config: {
             type: "custom:wiener-linien-austria-flap-card",
@@ -276,9 +275,11 @@ export class WienerLinienAustriaFlapCard extends LitElement {
     return document.createElement("wiener-linien-austria-flap-card-editor") as LovelaceCardEditor;
   }
 
-  public static getStubConfig(hass: HomeAssistant): Partial<WienerLinienFlapCardConfig> {
-    const entities = findWienerLinienEntities(hass);
-    const first = entities[0];
+  public static getStubConfig(
+    hass: HomeAssistant,
+    unused: string[] = [],
+  ): Partial<WienerLinienFlapCardConfig> {
+    const first = stubStop(hass, unused);
     if (!first) return {};
     const direction = stubDirection(hass?.states?.[first]?.attributes?.departures);
     return { entity: first, direction };

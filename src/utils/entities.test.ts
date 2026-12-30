@@ -3,8 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   allDisconnected,
   departureBoardOptions,
+  isStopSensor,
   mergeLineColorsMaps,
   missingStopIds,
+  stubStop,
 } from "./entities.js";
 import type { HomeAssistant } from "../types.js";
 import { sorted } from "../utils.js";
@@ -176,5 +178,56 @@ describe("missingStopIds", () => {
 
   it("names nothing before hass arrives", () => {
     expect(missingStopIds(undefined, [{ entity: "sensor.gone" }])).toEqual([]);
+  });
+});
+
+describe("isStopSensor", () => {
+  const own = { platform: "wiener_linien_austria" };
+  const hass = {
+    states: {},
+    entities: {
+      "sensor.stop": { ...own, translation_key: "stop" },
+      "sensor.route": { ...own, translation_key: "route" },
+      "binary_sensor.stop_stale": { ...own, translation_key: "stop" },
+      "sensor.other": { platform: "demo", translation_key: "stop" },
+    },
+  } as unknown as HomeAssistant;
+
+  it("takes the integration's stop sensors and nothing else", () => {
+    // None of them has a state here, like a stop whose sensor is unavailable.
+    expect(Object.keys(hass.entities ?? {}).filter((eid) => isStopSensor(hass, eid))).toEqual([
+      "sensor.stop",
+    ]);
+    expect(isStopSensor(undefined, "sensor.stop")).toBe(false);
+  });
+});
+
+describe("stubStop", () => {
+  const stop = (departures: number) => ({
+    state: "3",
+    attributes: {
+      diva: 60201012,
+      next_by_line: {},
+      departures: Array.from({ length: departures }, () => ({ line: "U1" })),
+    },
+  });
+  const hass = {
+    states: {
+      "sensor.a": stop(0),
+      "sensor.b": stop(2),
+      "sensor.c": stop(0),
+      "sensor.d": stop(1),
+    },
+  } as unknown as HomeAssistant;
+
+  it("prefers a stop no card shows yet, and one with departures among those", () => {
+    expect(stubStop(hass)).toBe("sensor.b");
+    expect(stubStop(hass, ["sensor.c", "sensor.d"])).toBe("sensor.d");
+    expect(stubStop(hass, ["sensor.c"])).toBe("sensor.c");
+  });
+
+  it("falls back to a stop in use, and to none", () => {
+    expect(stubStop(hass, ["light.x"])).toBe("sensor.b");
+    expect(stubStop({ states: {} })).toBeUndefined();
   });
 });

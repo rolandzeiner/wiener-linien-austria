@@ -26,6 +26,36 @@ export function findWienerLinienEntities(hass: HomeAssistant | undefined): strin
   );
 }
 
+/** Whether an entity is a stop sensor, the only kind a departure board can
+ *  show: the integration also owns the route sensors. By the registry, so a
+ *  stop that is unavailable right now, and has no attributes, still counts. */
+export function isStopSensor(hass: HomeAssistant | undefined, eid: string): boolean {
+  const entry = hass?.entities?.[eid];
+  return (
+    eid.startsWith("sensor.") &&
+    entry?.platform === "wiener_linien_austria" &&
+    entry.translation_key === "stop"
+  );
+}
+
+/** The stop a new board starts with. `unused` is what the card picker passes:
+ *  the entities no card on this dashboard shows yet, so a second board gets
+ *  the second stop. Among those, one with departures, so that the preview has
+ *  something to show. */
+export function stubStop(
+  hass: HomeAssistant | undefined,
+  unused: readonly string[] = [],
+): string | undefined {
+  const stops = findWienerLinienEntities(hass);
+  const fresh = stops.filter((eid) => unused.includes(eid));
+  const pool = fresh.length > 0 ? fresh : stops;
+  const busy = (eid: string): boolean => {
+    const attrs = hass?.states[eid]?.attributes as WienerLinienAttrs | undefined;
+    return (attrs?.departures?.length ?? 0) > 0;
+  };
+  return pool.find(busy) ?? pool[0];
+}
+
 /** The entity ids a departure-board editor's picker offers: every stop
  *  sensor, plus whatever the card already has configured.
  *

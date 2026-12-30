@@ -36,6 +36,8 @@ import {
 import {
   isDisconnected,
   findWienerLinienEntities,
+  isStopSensor,
+  stubStop,
   mergeLineColorsMaps,
   lineColorsFor,
   missingStopIds,
@@ -97,13 +99,10 @@ import "./editor.js";
       name: "Wiener Linien Austria",
       description: pickerText("picker_modern"),
       preview: true,
-      // HA 2026.6 entity-first picker: only suggest this card for
-      // sensors owned by this integration. Older HA ignores the key.
+      // HA 2026.6 entity-first picker: only suggest this card for the
+      // integration's stop sensors. Older HA ignores the key.
       getEntitySuggestion: (hass: HomeAssistant, entityId: string) => {
-        if (!entityId.startsWith("sensor.")) return null;
-        if (hass?.entities?.[entityId]?.platform !== "wiener_linien_austria") {
-          return null;
-        }
+        if (!isStopSensor(hass, entityId)) return null;
         return {
           config: {
             type: "custom:wiener-linien-austria-card",
@@ -313,11 +312,8 @@ export class WienerLinienAustriaCard extends LitElement {
 
   // HA prepends `type:` itself — including it here yields "custom:custom:…".
   // Return type stays partial for the same reason.
-  public static getStubConfig(hass: HomeAssistant): Record<string, unknown> {
-    const entities = findWienerLinienEntities(hass);
-    // entities[0] is `string | undefined` under noUncheckedIndexedAccess —
-    // explicit so an empty discovery doesn't seed the stub with `[undefined]`.
-    const first = entities[0];
+  public static getStubConfig(hass: HomeAssistant, unused: string[] = []): Record<string, unknown> {
+    const first = stubStop(hass, unused);
     return {
       entities: first ? [first] : [],
       max_departures: 6,

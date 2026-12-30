@@ -23,7 +23,12 @@ import {
 } from "./utils/config.js";
 import { filterDepartures, stubDirection } from "./utils/departures.js";
 import { deriveRetroView, retroEmptyStateKey, tickerSteps } from "./utils/retro-view.js";
-import { allDisconnected, findWienerLinienEntities } from "./utils/entities.js";
+import {
+  allDisconnected,
+  findWienerLinienEntities,
+  isStopSensor,
+  stubStop,
+} from "./utils/entities.js";
 import type { LineColorsMap } from "./types.js";
 import { registerWlFonts } from "./font-face.js";
 import { renderStationHeader } from "./utils/station-header.js";
@@ -81,13 +86,10 @@ const MESSAGE_TICKER_RACE_DEFER_MS = 20_000;
       name: "Wiener Linien Austria — Retro",
       description: pickerText("picker_retro"),
       preview: true,
-      // HA 2026.6 entity-first picker: only suggest this card for
-      // sensors owned by this integration. Older HA ignores the key.
+      // HA 2026.6 entity-first picker: only suggest this card for the
+      // integration's stop sensors. Older HA ignores the key.
       getEntitySuggestion: (hass: HomeAssistant, entityId: string) => {
-        if (!entityId.startsWith("sensor.")) return null;
-        if (hass?.entities?.[entityId]?.platform !== "wiener_linien_austria") {
-          return null;
-        }
+        if (!isStopSensor(hass, entityId)) return null;
         return {
           config: {
             type: "custom:wiener-linien-austria-retro-card",
@@ -270,9 +272,8 @@ export class WienerLinienAustriaRetroCard extends LitElement {
   // getStubConfig must NOT include `type:` — HA prepends it. Returning
   // Record<string, unknown> sidesteps the WienerLinienRetroCardConfig
   // contract which marks `type` as required.
-  public static getStubConfig(hass: HomeAssistant): Record<string, unknown> {
-    const entities = findWienerLinienEntities(hass);
-    const first = entities[0] || "";
+  public static getStubConfig(hass: HomeAssistant, unused: string[] = []): Record<string, unknown> {
+    const first = stubStop(hass, unused) ?? "";
     // Default direction: prefer whichever side has departures right now so
     // the Lovelace preview renders with data instead of an empty LED board.
     const direction = stubDirection(hass?.states?.[first]?.attributes?.departures);

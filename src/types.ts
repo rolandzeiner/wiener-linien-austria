@@ -21,10 +21,12 @@ interface HassEntity {
 
 /** Slim mirror of an `hass.entities` registry entry. The 2026.6 card
  *  picker's `getEntitySuggestion` reads `platform` to decide whether an
- *  entity belongs to this integration; the rest of the registry record
+ *  entity belongs to this integration, and `translation_key` to tell a stop
+ *  sensor from a route sensor; the rest of the registry record
  *  is open-ended and untyped here. */
 interface HassEntityRegistryEntry {
   platform?: string;
+  translation_key?: string;
   [key: string]: unknown;
 }
 
