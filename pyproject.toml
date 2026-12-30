@@ -12,9 +12,7 @@
 # so nothing in the gate could see it. Raise this only together with the
 # `homeassistant` floor in `hacs.json` and the `compile-floor-python` job.
 #
-# The floor is 2025.11.0 because the config flow calls
-# `ConfigFlow.async_update_and_abort`, which first shipped there: on anything
-# older, Reconfigure ends in an AttributeError.
+# The floor is 2025.11.0: about a year of Home Assistant releases.
 target-version = "py313"
 line-length = 88
 

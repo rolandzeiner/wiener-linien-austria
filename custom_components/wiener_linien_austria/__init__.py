@@ -656,7 +656,7 @@ async def _async_reload_entry(
     Fires for options-flow updates AND for reconfigure-flow data changes,
     making this the single reload owner of a loaded entry. An entry whose
     setup failed has no listener; the config flow reloads that one itself
-    (``_save_and_abort``).
+    (``_save_and_reload``).
     """
     await hass.config_entries.async_reload(entry.entry_id)
 

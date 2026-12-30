@@ -13,6 +13,8 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ConfigEntryNotReady
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.wiener_linien_austria.api import WienerLinienApiError
 from custom_components.wiener_linien_austria.config_flow import (
@@ -217,38 +219,87 @@ async def test_reconfigure_after_options_save_wins(
     assert entry.runtime_data.scan_interval == timedelta(seconds=30)
 
 
-@pytest.mark.parametrize("setup_failed", [False, True])
-async def test_reconfigure_reloads_once(
-    hass: HomeAssistant, mock_fetch, setup_failed: bool
-) -> None:
-    """New settings take effect at once, also when the setup had failed on the old.
-
-    The update listener exists only after a successful setup. A flow that
-    relies on it alone says "successful" while the entry stays dead.
-    """
+async def _entry_in_state(
+    hass: HomeAssistant, setup: dict[str, Any] | None
+) -> MockConfigEntry:
+    """A stop entry, loaded or with a setup that then failed."""
     entry = make_entry()
     await async_setup_entry_and_wait(hass, entry)
-    if setup_failed:
+    if setup is not None:
         with patch(
-            "custom_components.wiener_linien_austria.async_setup_entry",
-            return_value=False,
+            "custom_components.wiener_linien_austria.async_setup_entry", **setup
         ):
             await hass.config_entries.async_reload(entry.entry_id)
-        assert entry.state is ConfigEntryState.SETUP_ERROR
+    return entry
+
+
+SETUPS = pytest.mark.parametrize(
+    ("setup", "state"),
+    [
+        (None, ConfigEntryState.LOADED),
+        ({"return_value": False}, ConfigEntryState.SETUP_ERROR),
+        ({"side_effect": ConfigEntryNotReady}, ConfigEntryState.SETUP_RETRY),
+    ],
+)
+
+
+@SETUPS
+@pytest.mark.parametrize("lines", [["U1|R"], None])
+async def test_reconfigure_reloads_once(
+    hass: HomeAssistant,
+    mock_fetch,
+    setup: dict[str, Any] | None,
+    state: ConfigEntryState,
+    lines: list[str] | None,
+) -> None:
+    """Saving takes effect at once: new lines, or the ones the entry has.
+
+    The update listener exists only after a successful setup and stays quiet
+    when nothing changed. A flow that relies on it alone says "successful"
+    while the entry stays dead.
+    """
+    entry = await _entry_in_state(hass, setup)
+    assert entry.state is state
+    lines = lines or entry.data[CONF_LINES]
 
     flow = await entry.start_reconfigure_flow(hass)
-
     with patch.object(
         hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
     ) as reload:
         result = await hass.config_entries.flow.async_configure(
-            flow["flow_id"], {CONF_LINES: ["U1|R"], CONF_SCAN_INTERVAL: 60}
+            flow["flow_id"],
+            {CONF_LINES: lines, CONF_SCAN_INTERVAL: entry.data[CONF_SCAN_INTERVAL]},
         )
         await hass.async_block_till_done()
     assert result["reason"] == "reconfigure_successful"
     assert reload.call_count == 1
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.data[CONF_LINES] == ["U1|R"]
+    assert entry.data[CONF_LINES] == lines
+
+
+@SETUPS
+async def test_options_reload_once(
+    hass: HomeAssistant,
+    mock_fetch,
+    setup: dict[str, Any] | None,
+    state: ConfigEntryState,
+) -> None:
+    """A saved interval takes effect at once, also when the setup had failed."""
+    entry = await _entry_in_state(hass, setup)
+    assert entry.state is state
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        result = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {CONF_SCAN_INTERVAL: 180}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert reload.call_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.scan_interval == timedelta(seconds=180)
 
 
 async def test_reconfigure_does_not_depend_on_the_unique_id(
