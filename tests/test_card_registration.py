@@ -1,31 +1,32 @@
 """Tests for the JSModuleRegistration helper.
 
-Mirrors the linz/nextbike test_card_registration.py shape, adapted for the
-three-card setup (modern + retro + flap). Covers:
+Covers:
 - storage-vs-yaml duck-typing across `mode` (HA ≤ 2026.1) and `resource_mode`
   (HA ≥ 2026.2)
 - all cards are upserted in one async_register() pass
 - async_unregister removes all
+- the stored resource list is read before anything is registered
 - the http-unavailable short-circuit (pytest env without `http` component)
 """
 
 from __future__ import annotations
 
-import logging
-from datetime import timedelta
+import asyncio
+import importlib.util
+import sys
+from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.lovelace.resources import ResourceStorageCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from pytest_homeassistant.common import async_fire_time_changed
 
+from custom_components.wiener_linien_austria import card_registration
 from custom_components.wiener_linien_austria.card_registration import (
-    _LOVELACE_LOAD_RETRY_INTERVAL_S,
-    _LOVELACE_LOAD_RETRY_MAX,
     JSMODULES,
+    CardModule,
     JSModuleRegistration,
 )
 from custom_components.wiener_linien_austria.const import (
@@ -54,11 +55,10 @@ def _build_lovelace(
     *,
     mode: str | None = "storage",
     resource_mode: str | None = None,
-    loaded: bool = True,
 ) -> MagicMock:
     """Build a fake LovelaceData object with the surface the helper reads."""
     resources = MagicMock()
-    resources.loaded = loaded
+    resources.async_get_info = AsyncMock()
     resources.async_items = MagicMock(return_value=list(items))
     resources.async_create_item = AsyncMock()
     resources.async_update_item = AsyncMock()
@@ -313,59 +313,97 @@ async def test_unregister_noop_in_yaml_mode(hass: HomeAssistant) -> None:
     lovelace.resources.async_delete_item.assert_not_awaited()
 
 
-async def test_register_waits_for_lovelace_then_registers(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory
-) -> None:
-    """Resources not loaded yet → retry on the timer, then register.
+# HA reads the stored resource list when a client first asks for it, so at
+# the end of a start it usually isn't loaded. The next two tests run against
+# HA's own collection, with the read made slow enough to overlap.
 
-    Lovelace's resource collection loads lazily, and `after_dependencies`
-    is soft ordering, so arriving before it is loaded is the normal case
-    on a cold boot rather than an edge case.
-    """
-    _stub_static(hass)
-    lovelace = _build_lovelace([], loaded=False)
+
+def _stored_lovelace(
+    hass: HomeAssistant, hass_storage: dict[str, Any], *urls: str
+) -> ResourceStorageCollection:
+    """Install HA's own resource collection over a stored, still unread list."""
+    hass_storage["lovelace_resources"] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": "lovelace_resources",
+        "data": {
+            "items": [
+                {"id": f"id{index}", "url": url, "type": "module"}
+                for index, url in enumerate(urls)
+            ]
+        },
+    }
+    resources = ResourceStorageCollection(hass, MagicMock())
+    read = resources.store._async_load
+
+    async def _slow_read() -> Any:
+        await asyncio.sleep(0.01)
+        return await read()
+
+    resources.store._async_load = _slow_read  # type: ignore[method-assign]
+    lovelace = MagicMock(spec_set=("resource_mode", "resources"))
+    lovelace.resource_mode = "storage"
+    lovelace.resources = resources
     hass.data["lovelace"] = lovelace
-
-    reg = JSModuleRegistration(hass)
-    await reg.async_register()
-
-    # First pass found `loaded` False and scheduled a retry.
-    assert lovelace.resources.async_create_item.await_count == 0
-
-    lovelace.resources.loaded = True
-    freezer.tick(timedelta(seconds=6))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-
-    assert lovelace.resources.async_create_item.await_count == 4
+    return resources
 
 
-async def test_register_gives_up_after_the_retry_cap(
+def _sibling_registration(monkeypatch: pytest.MonkeyPatch, url: str) -> ModuleType:
+    """Load card_registration.py a second time, as another integration would."""
+    name = f"{card_registration.__name__}_sibling"
+    spec = importlib.util.spec_from_file_location(name, card_registration.__file__)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "JSMODULES", (CardModule(url, "1.0.0", "card.js"),))
+    return module
+
+
+async def test_register_loads_the_stored_list(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """The first page opened after an update already gets the new URLs."""
+    _stub_static(hass)
+    urls = [module.url for module in JSMODULES]
+    resources = _stored_lovelace(
+        hass, hass_storage, *(f"{url}?v=0.0.0" for url in urls), "/other/card.js?v=1"
+    )
+
+    await JSModuleRegistration(hass).async_register()
+
+    assert [item["url"] for item in resources.async_items()] == [
+        *(f"{url}?v={CARD_VERSION}" for url in urls),
+        "/other/card.js?v=1",
+    ]
+
+
+async def test_register_keeps_a_sibling_update(
     hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
-    caplog: pytest.LogCaptureFixture,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Lovelace never loads → one warning, then stop polling forever.
-
-    The cap exists because a broken storage collection would otherwise
-    leave a 5-second timer running for the life of the HA process, and
-    the failure would be entirely silent.
-    """
-    caplog.set_level(logging.WARNING)
+    """Two integrations registering at the same moment both keep their URL."""
     _stub_static(hass)
-    lovelace = _build_lovelace([], loaded=False)
-    hass.data["lovelace"] = lovelace
+    urls = [module.url for module in JSMODULES]
+    sibling_url = "/sibling/card.js"
+    resources = _stored_lovelace(
+        hass,
+        hass_storage,
+        *(f"{url}?v=0.0.0" for url in urls),
+        f"{sibling_url}?v=0.0.0",
+    )
+    sibling = _sibling_registration(monkeypatch, sibling_url)
 
-    reg = JSModuleRegistration(hass)
-    await reg.async_register()
+    await asyncio.gather(
+        JSModuleRegistration(hass).async_register(),
+        sibling.JSModuleRegistration(hass).async_register(),
+    )
 
-    for _ in range(_LOVELACE_LOAD_RETRY_MAX + 1):
-        freezer.tick(timedelta(seconds=_LOVELACE_LOAD_RETRY_INTERVAL_S + 1))
-        async_fire_time_changed(hass)
-        await hass.async_block_till_done()
-
-    assert "never reported `loaded`" in caplog.text
-    assert lovelace.resources.async_create_item.await_count == 0
+    assert [item["url"] for item in resources.async_items()] == [
+        *(f"{url}?v={CARD_VERSION}" for url in urls),
+        f"{sibling_url}?v=1.0.0",
+    ]
 
 
 async def test_upsert_falls_back_to_delete_and_recreate(
