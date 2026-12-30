@@ -212,6 +212,8 @@ export const cardStyles = css`
      don't drift off-screen with a long tab list. */
   .tabbar {
     display: flex;
+    /* Only .wrap gives way in a cell with a set row count. */
+    flex: none;
     align-items: stretch;
     height: 44px;
     padding: 0 14px;

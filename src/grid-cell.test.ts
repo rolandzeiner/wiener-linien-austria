@@ -251,6 +251,12 @@ describe.each(CARDS)("%s with the version banner above its content", (tag) => {
   });
 });
 
+describe("the tab bar above the scroller", () => {
+  it("keeps its height when the cell is shorter than the content", () => {
+    expect(rules("wiener-linien-austria-card").get(".tabbar")).toMatch(/flex:\s*none/);
+  });
+});
+
 describe("edit-dialog preview", () => {
   it.each(CARDS)("%s puts the version banner first in the card, not in the editor", async (tag) => {
     const el = document.createElement(tag) as ReactiveElement & {

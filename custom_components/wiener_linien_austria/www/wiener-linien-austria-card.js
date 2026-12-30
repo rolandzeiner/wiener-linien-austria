@@ -122,6 +122,7 @@ padding: var(--wl-pad-y) var(--wl-pad-x);
 }
 .tabbar {
 display: flex;
+flex: none;
 align-items: stretch;
 height: 44px;
 padding: 0 14px;
