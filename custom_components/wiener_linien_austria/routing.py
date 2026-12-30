@@ -60,6 +60,11 @@ from .const import (
     DEFAULT_ROUTE_TYPE,
     DEFAULT_WALK_SPEED,
     EXCLUDABLE_MEANS,
+    LINE_TYPE_BUS_DAY,
+    LINE_TYPE_BUS_NIGHT,
+    LINE_TYPE_METRO,
+    LINE_TYPE_S_BAHN,
+    LINE_TYPE_TRAM,
     MAX_CHANGES_ANY,
     ROUTE_KEEP_DEPARTED_SECONDS,
     ROUTE_TYPES,
@@ -82,11 +87,11 @@ _RISK_RANK: Final[dict[str, int]] = {"ok": 0, "tight": 1, "at_risk": 2}
 # shows. Codes per the interface description, §5.2 "Fahrtoptionen (6)".
 _MOT_TYPES: Final[dict[str, str]] = {
     "0": "ptTrain",
-    "1": "ptTrainS",
-    "2": "ptMetro",
-    "3": "ptTram",  # Stadtbahn — the Badner Bahn (WLB)
-    "4": "ptTram",
-    "5": "ptBusCity",
+    "1": LINE_TYPE_S_BAHN,
+    "2": LINE_TYPE_METRO,
+    "3": LINE_TYPE_TRAM,  # Stadtbahn — the Badner Bahn (WLB)
+    "4": LINE_TYPE_TRAM,
+    "5": LINE_TYPE_BUS_DAY,
     "6": "ptBusRegion",
     "7": "ptBusRegion",
     "8": "ptCableCar",
@@ -772,8 +777,8 @@ def _vehicle_type(mode: Mapping[str, Any]) -> str:
     """Map the EFA mode onto the cards' vehicle-type vocabulary."""
     mapped = _MOT_TYPES.get(str(mode.get("code") or ""), "ptOther")
     product = str(mode.get("product") or "").casefold()
-    if mapped == "ptBusCity" and "nacht" in product:
-        return "ptBusNight"
+    if mapped == LINE_TYPE_BUS_DAY and "nacht" in product:
+        return LINE_TYPE_BUS_NIGHT
     return mapped
 
 

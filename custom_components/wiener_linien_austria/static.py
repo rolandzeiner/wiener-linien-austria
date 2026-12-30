@@ -52,6 +52,10 @@ from .const import (
     ENTRY_COUNT_KEY,
     GTFS_LINE_LABEL_ALIASES,
     LEGACY_LINE_LABELS,
+    LINE_TYPE_BUS_DAY,
+    LINE_TYPE_BUS_NIGHT,
+    LINE_TYPE_METRO,
+    LINE_TYPE_TRAM,
     MAX_STOPS_AHEAD,
     OPERATOR_STOP_NAMES,
     REALTIME_LINE_LABELS,
@@ -88,11 +92,11 @@ _LINE_SORT_LETTER_TIE = 10**9  # sentinel: letter-only labels rank after numeric
 # Without its own tier it took the unknown sentinel and sorted after the
 # nightlines on the stops-ahead chips.
 _MOT_SORT_RANK: dict[str, int] = {
-    "ptMetro": 0,
-    "ptTram": 1,
+    LINE_TYPE_METRO: 0,
+    LINE_TYPE_TRAM: 1,
     "ptTramWLB": 2,
-    "ptBusCity": 3,
-    "ptBusNight": 4,
+    LINE_TYPE_BUS_DAY: 3,
+    LINE_TYPE_BUS_NIGHT: 4,
 }
 # Sentinel for unknown MoT values — derived from the table size so it
 # always ranks AFTER every defined tier, even if Wiener Linien adds a
@@ -124,12 +128,12 @@ def _heuristic_mot(label: str) -> str | None:
     upper = label.upper()
     head = upper[0]
     if len(upper) >= 2 and head == "U" and upper[1].isdigit():
-        return "ptMetro"
+        return LINE_TYPE_METRO
     if len(upper) >= 2 and head == "N" and upper[1].isdigit():
-        return "ptBusNight"
+        return LINE_TYPE_BUS_NIGHT
     if _LINE_BUS_DAY_RE.match(upper):
-        return "ptBusCity"
-    return "ptTram"
+        return LINE_TYPE_BUS_DAY
+    return LINE_TYPE_TRAM
 
 
 def _line_sort_key(label: str, mot: str | None = None) -> tuple[int, int, str]:
@@ -150,7 +154,9 @@ def _line_sort_key(label: str, mot: str | None = None) -> tuple[int, int, str]:
     )
     # Strip the mode-letter prefix from the body so within-mode sort is
     # purely numeric: "U1" / "U6" sort by 1 / 6, not as letter-only.
-    body = label[1:] if resolved_mot in ("ptMetro", "ptBusNight") else label
+    body = (
+        label[1:] if resolved_mot in (LINE_TYPE_METRO, LINE_TYPE_BUS_NIGHT) else label
+    )
     match = _LINE_LEADING_DIGITS_RE.match(body)
     if match is None:  # never happens — re matches empty string too
         return (mot_rank, _LINE_SORT_LETTER_TIE, body)

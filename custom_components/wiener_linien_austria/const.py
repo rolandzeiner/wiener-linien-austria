@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final
 
 from homeassistant.const import __version__ as _HA_VERSION
 
@@ -688,10 +688,6 @@ LINE_TYPE_BUS_DAY: Final = "ptBusCity"
 LINE_TYPE_BUS_NIGHT: Final = "ptBusNight"
 # Not a `/monitor` type: the S-Bahn rows timetable.py adds to a board.
 LINE_TYPE_S_BAHN: Final = "ptTrainS"
-
-# Direction codes from the /monitor feed. "H" = Hinfahrt (outbound),
-# "R" = Rückfahrt (return). Used as keys in CONF_LINES ("U1|H").
-Direction = Literal["H", "R"]
 
 # Lovelace cards — this integration ships FOUR (modern, retro, flap, route),
 # versioned in lockstep with it. Each bundle's constant (src/const.ts) must
