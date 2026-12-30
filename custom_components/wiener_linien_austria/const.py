@@ -14,7 +14,8 @@ DOMAIN: Final = "wiener_linien_austria"
 # Integration version — read from manifest.json at module import so the
 # string can never drift from HACS's authoritative source. Sync read of a
 # ~600-byte file happens once per process; the manifest is required for
-# HACS anyway. Release workflow: bump only manifest.json "version".
+# HACS anyway. A release bumps manifest.json and the four card versions in
+# src/const.ts together (tests/test_card_version.py).
 INTEGRATION_VERSION: Final = json.loads(
     (Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")
 )["version"]
@@ -216,7 +217,7 @@ GTFS_LINE_LABEL_ALIASES: Final[dict[str, str]] = {
 # 14.12.2025 (https://www.wlb.at/fahrplan), in route order from Wien Oper,
 # with Karlsplatz served towards Wien only. The open data names four of
 # these stations "Lokalbahn" and two "Bahnhof". Checked against the posters
-# 2026-11-10; check again when the timetable changes in December.
+# 2026-11-10; check again at each December timetable change.
 OPERATOR_STOP_NAMES: Final[dict[int, dict[int, str]]] = {
     399: {
         60200975: "Wien Oper",
@@ -329,8 +330,8 @@ EXCLUDABLE_MEANS: Final[dict[str, str]] = {
 #   response says `Cache-Control: no-cache`. Served by the VOR EFA backend
 #   (`serverID` VOR-OGD02-PR), not the `ogd_realtime` backend /monitor uses,
 #   so it gets its own cooldown slot (see rate_limit.py). No published
-#   rate limit; no API key. Re-probe with api-polling/scripts/probe_endpoint.py
-#   before changing any of this.
+#   rate limit; no API key. Probe the endpoint again before changing any of
+#   this.
 # ----------------------------------------------------------------
 # How many connections to ask for. The Pareto filter in routing.py drops the
 # dominated ones, so asking for a few more than the card shows is what gives
@@ -508,7 +509,7 @@ RUN_TIME_TOP_UP_AFTER: Final = timedelta(hours=1)
 #   Open-ended notices (moved bus stops, a missing lift) end at 11:11 on
 #   some date years out ("U2: Rathaus - Kein Aufzug", 2031-12-07 11:11);
 #   a dated one ends at its real time (U6 Neue Donau, 2026-12-31 23:59).
-#   Re-probe with api-polling's probe_endpoint.py before changing any of it.
+#   Probe the endpoint again before changing any of it.
 # ----------------------------------------------------------------
 # Fetched when a card asks for a trail's run times (U-Bahn, tram or bus),
 # and kept this long: the notices are planned works, posted weeks ahead and
@@ -656,8 +657,8 @@ RATE_LIMIT_TRANSLATION_KEY: Final = "api_rate_limited"
 # and 312 means the stop is gone.
 #
 # 312 is included for completeness but is not reachable through this
-# integration today: it is raised for the `diva` request parameter, and both
-# request sites send `stopId`. Measured against the live API — an unknown
+# integration today: it is raised for the `diva` request parameter, and
+# `fetch_monitor` sends `stopId`. Measured against the live API — an unknown
 # `stopId` comes back `messageCode: 1` with zero monitors, and in a batch the
 # other stops still return their data. Kept mapped so the day a `diva` call
 # is added (or the API starts applying 312 to `stopId`) the message is
@@ -725,8 +726,7 @@ FONTS_DIRNAME: Final = "fonts"
 #
 # Not a recorder budget: `departures` is in sensor.py's
 # `_unrecorded_attributes`, so the 16 KB attribute cap does not apply. What
-# this bounds is
-# the live payload pushed to the frontend, WebSocket subscribers, and
+# this bounds is the live payload pushed to the frontend, WebSocket subscribers, and
 # `/api/states` on every state write — which at busy multi-line stops
 # (Stephansplatz tracks U1/U3/U4) is the cost that actually matters.
 MAX_DEPARTURES_IN_ATTRS: Final = 20
@@ -763,7 +763,8 @@ STALE_INTERVAL_MULTIPLIER: Final = 3
 # notice for a single interval.
 CONNECTION_LOST_AFTER_POLLS: Final = 2
 
-# Hard safety cap on `stops_ahead` length per departure. The longest Wiener
-# Linien lines are ~25 stops end-to-end; 30 gives generous headroom while
-# still protecting against runaway data on a future schema surprise.
-MAX_STOPS_AHEAD: Final = 30
+# Hard safety cap on `stops_ahead` length per departure, against runaway data
+# on a future schema surprise. A real trail must stay below it, or it ends
+# early and without its terminus: the longest in the open data is tram 18
+# with 51 stops (2026-12-30).
+MAX_STOPS_AHEAD: Final = 60

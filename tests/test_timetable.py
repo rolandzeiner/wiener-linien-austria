@@ -745,10 +745,12 @@ def test_timetable_rows_without_stops_have_no_trail() -> None:
 
 
 def test_timetable_trail_is_capped_without_a_terminus() -> None:
-    stops = tuple(PlannedStop(name=f"Stop {i}", stop_id=None) for i in range(40))
+    stops = tuple(
+        PlannedStop(name=f"Stop {i}", stop_id=None) for i in range(MAX_STOPS_AHEAD + 10)
+    )
     dep = PlannedDeparture(
         line="S1",
-        towards="Stop 39",
+        towards=f"Stop {MAX_STOPS_AHEAD + 9}",
         direction="R",
         platform=None,
         planned=FIRST_TRAIN + timedelta(minutes=5),
