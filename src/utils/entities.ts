@@ -8,10 +8,9 @@ import { sorted } from "../utils.js";
 // `sensor.westbahnhof_abfahrten`), so we fingerprint on the structural
 // attributes the integration always emits:
 //   diva (int)  +  departures (array)  +  next_by_line (record)
-// All three together don't appear on any non-WL sensor — the previous
-// substring match on `attribution.includes("wiener linien")` could
-// false-positive on any third-party integration whose attribution
-// happened to mention Wiener Linien (e.g. a custom dashboard widget,
+// All three together don't appear on any non-WL sensor, while a match on the
+// attribution text would also hit any third-party integration that
+// happens to mention Wiener Linien (e.g. a custom dashboard widget,
 // a derived template sensor). The structural keys come from the stop
 // sensor's `extra_state_attributes` property (sensor.py) and are unique
 // to our sensor shape.
@@ -142,14 +141,9 @@ export function lineColorsFor(
 // card-wide palette, traffic/elevator notice badges aggregated over
 // every configured stop, and the editor's colour picker.
 //
-// This used to be `firstLineColorsMap` — first non-empty map wins —
-// which was correct only while every sensor published the identical
-// full GTFS catalogue (179 lines, ~7 KB, byte-for-byte the same on
-// every entity). As of v2.0.0 each sensor publishes only the lines it
-// can actually be asked to colour, so two stops legitimately carry
-// different maps and taking one of them would paint the other's lines
-// with the neutral fallback. Merging is also what the old code MEANT:
-// it assumed one map covered every stop on the card.
+// Each sensor publishes only the lines it can be asked to colour, so two
+// stops carry different maps, and taking one of them would paint the other's
+// lines with the neutral fallback.
 //
 // Earlier entities win on key collision, which is arbitrary and safe —
 // the values come from the same GTFS `routes.txt` for every stop, so a

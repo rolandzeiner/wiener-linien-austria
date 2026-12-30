@@ -1,13 +1,11 @@
 """Coverage for the corners of __init__.py the lifecycle test doesn't reach.
 
 The main lifecycle test (`test_init.py`) covers entry setup/unload and the
-reference-counted teardown. The card-registration internals moved to
-`tests/test_card_registration.py` after the JSModuleRegistration extraction.
-This file fills in:
+reference-counted teardown. This file fills in:
 
-- All three WebSocket `card_version` handlers (modern + retro + flap)
+- The WebSocket `card_version` handlers
 - The HOMEASSISTANT_STARTED-deferred frontend registration
-- async_migrate_entry placeholder
+- async_migrate_entry
 - async_unload_entry's "platform unload failed" early return
 """
 
@@ -90,13 +88,6 @@ async def test_websocket_flap_card_version(hass: HomeAssistant) -> None:
     conn = _make_connection()
     await _websocket_flap_card_version.__wrapped__(hass, conn, {"id": 19, "type": "x"})
     conn.send_result.assert_called_once_with(19, {"version": FLAP_CARD_VERSION})
-
-
-# ---------------------------------------------------------------------------
-# Card registration internals: see tests/test_card_registration.py — the
-# logic moved out of __init__.py into a dedicated JSModuleRegistration
-# module after the v1.4.0 platinum-baseline pass.
-# ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
@@ -224,7 +215,7 @@ async def test_migrate_entry_collapses_v1_triples_to_pairs(
 
 
 async def test_migrate_entry_handles_options_bucket(hass: HomeAssistant) -> None:
-    """CONF_LINES living in entry.options (reconfigure path) is migrated too."""
+    """CONF_LINES in entry.options is migrated too."""
     from custom_components.wiener_linien_austria.const import CONF_LINES
 
     from .conftest import make_v1_entry

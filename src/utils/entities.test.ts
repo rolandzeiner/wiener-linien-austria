@@ -22,9 +22,7 @@ function hassWith(
 }
 
 describe("mergeLineColorsMaps", () => {
-  // This replaced a first-non-empty-map-wins helper. That was correct only
-  // while every sensor published the identical full GTFS catalogue; as of
-  // v2.0.0 each publishes only the lines it can be asked to colour, so a
+  // Each sensor publishes only the lines it can be asked to colour, so a
   // multi-stop card taking one stop's map would paint the other's lines
   // with the neutral fallback — silently, and looking like a design choice.
 
@@ -41,8 +39,7 @@ describe("mergeLineColorsMaps", () => {
   });
 
   it("does not stop at the first non-empty map", () => {
-    // The exact regression the old helper had: stop A answers, stop B's
-    // lines never get a colour.
+    // Stop A answers, stop B's lines never get a colour.
     const hass = hassWith({
       "sensor.a": { U1: { bg: "E3000F" } },
       "sensor.b": { U2: { bg: "A862A4" } },
@@ -94,7 +91,7 @@ describe("mergeLineColorsMaps", () => {
 
 describe("departureBoardOptions — what a board editor's picker offers", () => {
   /** A stop sensor as the boards fingerprint one, and a route sensor, which
-   *  the same integration owns and which used to show up in these pickers. */
+   *  the same integration owns and which doesn't belong in these pickers. */
   function hass(): HomeAssistant {
     return {
       states: {

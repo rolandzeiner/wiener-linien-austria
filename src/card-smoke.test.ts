@@ -3,13 +3,6 @@
 // Component-level coverage for the three departure-board card entrypoints.
 // The route card and its editor have their own suite, route-card.test.ts.
 //
-// These three files were 6,568 lines when this suite was added — the entire
-// user-visible surface of the integration — and until this test existed not
-// one of them was ever loaded by the suite. That is worse than it sounds: v8 coverage instruments only what a
-// run imports, so the cards were not merely uncovered, they were absent from
-// the coverage report altogether, and the headline percentage was computed
-// over a denominator that excluded the largest files in the tree.
-//
 // Deliberately thin, in the same spirit as editor-smoke.test.ts. It pins the
 // invariants that are load-bearing, silent when broken, and cheap to assert:
 //

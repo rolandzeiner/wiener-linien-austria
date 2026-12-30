@@ -1,9 +1,7 @@
 """Tests for the integration setup/unload lifecycle.
 
-Covers `async_unload_entry`'s reference-count teardown — a documented
-behaviour with no other test home. The card-registration paths in
-`__init__.py` are version-fragile and not exercised here; they're
-covered by the `test_card_version` invariants and live-HA smoke tests.
+Covers `async_unload_entry`'s reference-count teardown. Card registration
+has its own tests in `test_card_registration.py`.
 """
 
 from __future__ import annotations
@@ -103,23 +101,12 @@ async def test_unload_with_remaining_entry_keeps_domain_state(
 async def test_delete_then_readd_re_registers_resources(
     hass: HomeAssistant, mock_fetch
 ) -> None:
-    """Regression: re-adding an entry after the last delete must re-register cards.
+    """Re-adding an entry after the last delete registers the cards again.
 
-    Reproducer (bug introduced 2026-04-30, fixed 2026-05-26):
-    1. User deletes the last config entry → async_remove_entry runs,
-       JSModuleRegistration.async_unregister tears down Lovelace
-       resource records for every bundled card.
-    2. User re-adds via the config flow → async_setup_entry runs but
-       async_setup does NOT (it's process-scoped, runs once per HA
-       boot). Resources stay torn down; every dashboard referencing
-       custom:wiener-linien-austria-card resolves to 'unknown custom
-       element' until a full HA restart.
-
-    The fix routes re-registration through _ensure_domain_timers via
-    the RESOURCES_REGISTERED_KEY sentinel — popped by
-    _teardown_domain_state on last-entry unload, re-set on the next
-    first-entry boot. This test drives the full cycle and asserts the
-    register helper fires the second time around.
+    Deleting the last entry removes the Lovelace resources of every card,
+    and `async_setup` runs once per Home Assistant start, so the next first
+    entry has to register them: `_ensure_domain_timers` does, once
+    `_teardown_domain_state` has popped RESOURCES_REGISTERED_KEY.
     """
     entry = _make_entry()
     entry.add_to_hass(hass)
@@ -136,8 +123,8 @@ async def test_delete_then_readd_re_registers_resources(
     assert RESOURCES_REGISTERED_KEY not in hass.data.get(DOMAIN, {})
 
     # Re-add a fresh entry — different DIVA so unique_id is unique vs
-    # whatever HA cached. Patch async_register so we can assert the
-    # NEW first-entry boot called it (the bug's symptom: it didn't).
+    # whatever HA cached. Patch async_register to see the new first entry
+    # call it.
     with patch(
         "custom_components.wiener_linien_austria.JSModuleRegistration.async_register",
         new_callable=AsyncMock,
@@ -147,8 +134,8 @@ async def test_delete_then_readd_re_registers_resources(
         await hass.config_entries.async_setup(entry_new.entry_id)
         await hass.async_block_till_done()
 
-    # The fix's contract: _ensure_domain_timers re-runs the register
-    # helper after the sentinel was popped on the previous teardown.
+    # _ensure_domain_timers runs the register helper again after the previous
+    # teardown popped the sentinel.
     register_mock.assert_awaited()
     # And the sentinel is re-flagged for the duration of this run so a
     # second entry add doesn't double-register.
@@ -160,18 +147,10 @@ async def test_setup_uses_no_deprecated_ha_api(
 ) -> None:
     """HA reports deprecated API use to the logger, not via warnings.
 
-    `frame.report_usage` logs through `_LOGGER.warning`
-    (homeassistant/helpers/frame.py:393) and never calls `warnings.warn`,
-    so pytest.ini's `error::DeprecationWarning` cannot see it.
-
-    Superseded as a *net* on 2026-08-29 by the `no_deprecated_ha_api`
-    autouse fixture in conftest.py, which makes this assertion after every
-    test and matches both of HA's message shapes — where this one sees only
-    "Detected that custom integration ...", the lenient tier that misses any
-    deprecated call made from a test file. Kept deliberately: it exercises a
-    full entry setup, and a named test states the intent where an autouse
-    fixture is easy to miss. The fixture is the real coverage; this is a
-    readable anchor for it.
+    `frame.report_usage` never calls `warnings.warn`, so pytest.ini's
+    `error::DeprecationWarning` cannot see it. The `no_deprecated_ha_api`
+    fixture in conftest.py checks this after every test; this one names the
+    intent over a full entry setup.
     """
     caplog.set_level(logging.WARNING)
     entry = _make_entry()

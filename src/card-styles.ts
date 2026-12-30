@@ -2,8 +2,8 @@ import { css } from "lit";
 
 // Tile-card visual language. Token-driven, container-query-paced.
 // Per-station accent is piped in via inline `style="--wl-accent: …;"` on
-// `.station`, so every accented SURFACE (icon-tile tint, line badge, alert
-// surface, the radial wash) reads from one prop.
+// `.station`, so every accented SURFACE (icon tile, hero, the radial wash)
+// reads from one prop.
 //
 // Accented TEXT reads from `--wl-accent-text` instead — the GTFS palette is
 // a set of background colours and several of them are illegible as glyphs.
@@ -33,8 +33,8 @@ export const cardStyles = css`
        token can never disagree with the element it describes — the
        departure trail aligns its stroke to the badge's right border and
        any drift between the two shows up as a misaligned connector.
-       No line label is wide enough to beat the 2.4em min-width, so
-       every badge is exactly --wl-badge-width across. */
+       Only four-character labels such as N91R are wider than the 2.4em
+       min-width. */
     --wl-badge-pad-x: 8px;
     --wl-badge-width: calc(0.85rem * 2.4 + var(--wl-badge-pad-x) * 2);
 
@@ -128,29 +128,20 @@ export const cardStyles = css`
     --wl-radius-sm: var(--ha-border-radius-sm, 4px);
     --wl-radius-md: var(--ha-border-radius-md, 8px);
     --wl-radius-lg: var(--ha-card-border-radius, var(--ha-border-radius-lg, 12px));
-    /* These names were wrong until v1.7.6 and nothing complained: var()
-       on a token HA does not define is not an error, it just resolves to
-       the fallback. So the card ran entirely on its own literals while
-       looking theme-aware — which is how --ha-spacing-3 came to mean
-       14px on one line and 12px on the next.
-
-       Verified against the frontend's src/resources/theme/core.globals.ts:
-         --ha-space-N          4px grid, 1…20   (was --ha-spacing-N)
+    /* var() on a token HA doesn't define silently gives the fallback, so
+       check src/resources/theme/core.globals.ts in the frontend before
+       adopting one:
+         --ha-space-N          4px grid, 1…20
          --ha-font-size-*      xs 10 / s 12 / m 14 / l 16 / xl 20px.
                                typography.globals.ts sets the root to
                                font-size:14px, so -m is 1rem, NOT 0.875 —
                                do the rem maths at 14px or just write px.
          --ha-border-radius-*  sm 4 / md 8 / lg 12 / xl 16 / pill / circle
-                                                (was --ha-radius-*)
          --ha-animation-duration-*  none 1 / instant 75 / fast 150 /
                                     normal 250 / slow 350ms
-                                                (was --ha-transition-duration-*)
-       There is no easing token — --ha-transition-easing-standard never
-       existed either, so easings are now named directly.
+       There is no easing token, so easings are named directly.
 
-       Fallbacks are kept and now match the token they stand in for.
-       Adopting a new --ha-* token means checking core.globals.ts first;
-       a typo here is invisible. */
+       Each fallback matches the token it stands in for. */
     --wl-pad-x:     var(--ha-space-4, 16px);
     --wl-pad-y:     var(--ha-space-3, 12px);
     --wl-row-gap:   var(--ha-space-3, 12px);
@@ -366,9 +357,8 @@ export const cardStyles = css`
     box-shadow: inset 0 -2px 0 var(--primary-color);
   }
 
-  /* Per-station section. Inline --wl-accent on this element drives the
-     icon-tile tint, line-badge fallback, alert tints, and CTA fill —
-     and the atmospheric radial wash below. */
+  /* Per-station section. Inline --wl-accent on this element tints the icon
+     tile, the hero and the wash below. */
   .station {
     position: relative;
     display: flex;
@@ -484,13 +474,9 @@ export const cardStyles = css`
     height: var(--mdc-icon-size);
   }
 
-  /* Hero block — Linz-Linien-aligned layout: tinted background, big
-     countdown on the left, line-badge + direction column on the right.
-     Matches linz-linien-austria so a stacked dashboard reads as one
-     visual family. The per-station --wl-accent (set inline on .station)
-     drives the tint and the big-number colour; the row beside lists
-     the next departure's line, direction, platform, and a realtime
-     pill if applicable. */
+  /* Hero: big countdown on the left, the next departures' badge, direction
+     and pills on the right, on a tint of the station's accent. Same layout
+     as linz-linien-austria. */
   /* Everything inside these reads the theme's secondary colour for its
      quiet text; on their tints that is --wl-quiet-on-tint (see :host). */
   .hero,
@@ -532,7 +518,7 @@ export const cardStyles = css`
   .hero > .hero-time {
     grid-column: 1;
     grid-row: 1;
-    /* The metric (2.5rem on wide cards) is taller than an entry, so it
+    /* The metric (--wl-metric-size) is taller than an entry, so it
        sized grid row 1 and left the first entry reading ~7px further
        from the second than every other pair in the trail. Symmetric
        negative margins cancel its own height, so it contributes nothing
@@ -556,7 +542,7 @@ export const cardStyles = css`
        / descent -307 and leaves USE_TYPO_METRICS off, so browsers use
        those. Under line-height: 1 that puts the baseline 0.909em below
        the line-box top, and the ink of "Jetzt" (yMax 729, yMin -12)
-       centres 0.0505em BELOW the box centre — about 2px low at 2.5rem,
+       centres 0.0505em BELOW the box centre — about 1.6px low at 2.25rem,
        which is what a one-entry hero shows plainly. Digits measure
        0.047em to 0.0545em, so one constant covers every value the
        metric renders. A transform rather than a margin: it must not
@@ -597,9 +583,6 @@ export const cardStyles = css`
     font-weight: 600;
     color: var(--secondary-text-color);
   }
-  /* hero-host carries the cosmetics (background, padding, radius)
-     so the tinted surface wraps both the .hero grid and any
-     expanded stops_ahead panels in one continuous block. */
   .hero-host {
     display: flex;
     flex-direction: column;
@@ -608,9 +591,7 @@ export const cardStyles = css`
     background: color-mix(in srgb, var(--wl-accent) 12%, transparent);
     border-radius: var(--wl-radius-lg);
   }
-  /* One line: the time and the chevron never wrap. A flat wrapping row
-     broke from its end, so a late departure's second time pushed the
-     chevron alone onto a line of its own. Now only .hero-label wraps:
+  /* One line: the time and the chevron never wrap. Only .hero-label wraps:
      when the name and the pills don't fit beside each other, the pills
      go under the name. A size container so the struck time can leave a
      narrow entry (see .dep-time-planned); the card's own width says
@@ -696,9 +677,7 @@ export const cardStyles = css`
 
        Basis auto, the name's own width: when the name and the pills
        don't fit side by side, the pills wrap under the name before the
-       name loses a letter. (A flexible basis with an 8em floor did that
-       too, but held 8em even for a shorter name such as "Simmering",
-       so the row wrapped long before it was full.) */
+       name loses a letter. */
     flex: 1 1 auto;
     min-width: 0;
     white-space: nowrap;
@@ -745,10 +724,8 @@ export const cardStyles = css`
   /* Hero status flags — icon-only badges on the next departure, each
      rendered only when its condition holds AND the user enabled it
      (show_accessibility / show_cooling).
-     Sized rather than padded: 2px/6px padding around a 16px glyph
-     resolves to 20x28, so the previous border-radius:999px produced a
-     lozenge, not the circle it reads as at a glance. A fixed 24px box
-     keeps both badges identical whatever glyph sits inside. */
+     Sized rather than padded, so every badge is the same 24px circle
+     whatever glyph sits inside. */
   .hero-a11y,
   .hero-a11y-no,
   .hero-cooling {
@@ -1060,22 +1037,10 @@ export const cardStyles = css`
     transform: rotate(180deg);
   }
 
-  /* Departure rows: rack-style repeated unit. Soft accent surface so the
-     section reads as a single coherent block rather than a row of
-     dividers. */
-  /* Snap the badge box to whole pixels. Unrounded it is 48.64px
-     (0.85rem × 2.4 + 16px at a 16px root), which leaves both the badge's
-     right border and the trail aligned to it on a fractional x. The
-     row's connector stub and the panel's segments resolve to the same
-     coordinate but sit in different containing blocks, so the browser
-     rounds their edges independently and the stub paints a device pixel
-     wider than the line it continues.
-
-     Rounding the token alone is not enough — that moves the trail off a
-     badge which is still 48.64px, which is the misalignment this
-     replaced. Because .line-badge derives its min-width from the same
-     token, snapping here moves the badge and the trail together: badge
-     48px, right border and stroke both landing on 52px.
+  /* Snap the badge box to whole pixels. Unrounded it is 44.56px at HA's 14px
+     root, and the row's stub and the panel's segments, in different
+     containing blocks, would round apart. .line-badge derives its min-width
+     from the same token, so badge and trail move together.
 
      Guarded because a failing round() would make the token invalid at
      computed-value time, cascading into both the badge's min-width and
@@ -1122,8 +1087,6 @@ export const cardStyles = css`
     grid-template-columns: max-content 1fr auto auto auto;
     align-items: center;
     gap: var(--wl-dep-col-gap);
-    /* Symmetric: the old right-hand 2px matched nothing and left every
-       row sitting 2px left of centre in its container. */
     padding: var(--ha-space-2, 8px) var(--wl-row-pad-left);
     border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.08));
     transition: background-color
@@ -1221,13 +1184,9 @@ export const cardStyles = css`
   .dep-row-detail.expanded {
     grid-template-rows: 1fr;
   }
-  /* Metro-map style trail: a vertical line in the line's brand colour
-     with one filled dot per stop. Indent matches the row's line-badge
-     (min-width 2.4em) + gap (8px) so the line visually descends from
-     under the badge. The connecting line is drawn as a 3px-wide pseudo-
-     element under the dot column; dots overlap it so they appear "on"
-     the line. The terminus stop highlights with a hollow ring + bold
-     name to anchor the destination. */
+  /* Metro-map trail: a line in the line's brand colour with one dot per
+     stop, placed by --wl-trail-x (see .dep-list). The terminus gets a hollow
+     ring and a bold name. */
   .stops-ahead {
     --stops-ahead-line: var(--primary-color);
     /* Doubles as the gap between stops and the panel's top padding, so
@@ -1235,9 +1194,6 @@ export const cardStyles = css`
     --stops-ahead-gap: var(--ha-space-2, 8px);
     list-style: none;
     margin: 0;
-    /* Symmetric top and bottom. The old 10px bottom existed to feed the
-       removed single stroke's end calculation (bottom: 10px + half a
-       dot); with the line drawn per stop it described nothing. */
     padding: var(--stops-ahead-gap) var(--ha-space-2, 8px)
       var(--stops-ahead-gap) 0;
     position: relative;
@@ -1254,10 +1210,10 @@ export const cardStyles = css`
      edge); the first stop has no upper segment and the last no lower
      one, so the line begins and ends exactly on a dot.
 
-     A single stroke pinned to the list's top and bottom was simpler but
-     assumed every stop is one row tall. Expanding the terminus's
+     A single stroke down the list would assume every stop is one row
+     tall. Expanding the terminus's
      transfer chips makes that entry taller while its dot stays centred
-     in it, so the stroke overshot the ring. Segments are measured
+     in it, so the stroke would overshoot the ring. Segments are measured
      against each stop's own box, so any stop can grow without the ends
      drifting. They sit behind the dots, which carry z-index 1. */
   .stops-ahead-stop:not(:first-child)::before,
@@ -1268,19 +1224,14 @@ export const cardStyles = css`
     left: calc(var(--stops-ahead-dot-size) / 2 - var(--stops-ahead-line-width) / 2);
     width: var(--stops-ahead-line-width);
     background: var(--stops-ahead-line);
-    /* Square ends, deliberately. The single stroke this replaced carried
-       border-radius: 2px, which only ever rounded the two far ends of a
-       list-long bar. On segments a fraction of that length, a 2px radius
-       on a 2px-wide bar curves away enough of both ends to read as a
-       thinner line than the row's connector stub, and to pinch every
-       join into an apparent gap. Butt joins are what make the segments
-       read as one stroke. */
+    /* Square ends: a radius on segments this short would pinch every join
+       into an apparent gap. */
   }
   /* Upper segment. In a departure panel the first stop gets one too, so
      the line reaches the panel's top edge and meets the row's connector
      stub — the panel's top padding equals the inter-stop gap, so the
-     same offset covers both cases. The hero panel has no stub, so its
-     first stop keeps the line starting at the dot. */
+     same offset covers both cases. Up to 480px the hero has no stub, so
+     its first stop's line starts at the dot. */
   .stops-ahead-stop:not(:first-child)::before,
   .dep-row-detail .stops-ahead-stop::before {
     top: calc(-1 * var(--stops-ahead-gap));
@@ -1295,10 +1246,7 @@ export const cardStyles = css`
   /* Departure-row trail: driven by --wl-trail-x so it always shares an
      axis with its row's connector stub. Indenting the list is enough —
      the dots and their segments are positioned inside each stop, so they
-     follow. Two classes of specificity, so this wins over the wide-card
-     override further down without being repeated inside that container
-     query. The hero's copy of .stops-ahead is unaffected — it has no
-     badge to grow from. */
+     follow. The hero trail has its own rule in the wide-card query below. */
   .dep-row-detail .stops-ahead {
     padding-left: calc(var(--wl-trail-x) - var(--stops-ahead-dot-size) / 2);
   }
@@ -1306,9 +1254,7 @@ export const cardStyles = css`
     position: relative;
     display: flex;
     flex-direction: column;
-    /* Owns the space under the name row on its own — .stops-ahead-others
-       used to add a further 2px margin-top, so the real gap was 6px and
-       you had to find both declarations to know it. */
+    /* Owns the space under the name row on its own. */
     gap: var(--ha-space-1, 4px);
     padding-left: calc(
       var(--stops-ahead-dot-size) + var(--stops-ahead-name-gap)
@@ -1515,8 +1461,7 @@ export const cardStyles = css`
       flex-basis: 100%;
       order: 1;
       /* The indent below is padding: without this it comes on top of the
-         100 % and the note's box runs that far past the row (41 px at
-         324 px, measured on the box 2026-11-15). */
+         100 % and the note's box runs that far past the row. */
       box-sizing: border-box;
     }
     .stops-ahead-stop.skipped .stops-ahead-time + .stops-ahead-name + .stops-ahead-skip {
@@ -1553,7 +1498,7 @@ export const cardStyles = css`
       margin-left: 0;
     }
   }
-  /* Transfer-line chips: small pill badges. U-Bahn chips sit inline
+  /* Transfer-line chips: small pill badges. U-Bahn and S-Bahn chips sit inline
      immediately after the station name (always visible, brand-coloured).
      Tram/bus/night transfers sit behind the right-aligned toggle button
      ("+N" with a chevron) and wrap to a second row inside the same
@@ -1763,12 +1708,8 @@ export const cardStyles = css`
     color: var(--secondary-text-color);
     white-space: nowrap;
   }
-  /* State colours — Linz parity. now / late / early class lights up
-     the countdown so the user catches the schedule deviation at a
-     glance without parsing the delay text. The Wiener Linien API does
-     not expose a realtime-vs-scheduled distinction, so the live-pulse
-     dot Linz uses isn't applicable here — countdowns are coloured
-     purely by their delay state. */
+  /* State colours: now / late / early tint the countdown, so a deviation
+     shows at a glance without reading the delay text. */
   /* .now is per-ROW, not per-station: the row re-declares
      --wl-accent-text from its own line (see _rowAccentText), because the
      value inherited from .station is the hero lead's colour — two lines
@@ -1785,7 +1726,7 @@ export const cardStyles = css`
      lines read as one cramped block. Quieter than the
      countdown (secondary colour, regular weight), since the minutes stay
      what a glance is for. In the hero it closes the entry, before the
-     chevron. A late departure
+     chevron. There a late departure
      prints the timetable's time struck through first, styled like the
      trail's arrival times: the strike and the second time carry the
      delay, the red comes on top only with show_delay_colors, in the same
@@ -2036,7 +1977,7 @@ export const cardStyles = css`
     color: var(--primary-text-color);
   }
   /* Inline QR panel — same 0fr↔1fr grid-template-rows trick as
-     .dep-row-detail and .stops-ahead-detail so the panel animates to
+     .dep-row-detail, so the panel animates to
      its intrinsic height and never clips the canvas mid-transition.
      Sits between the header and the hero so the QR feels like an
      extension of the stop card rather than a modal interruption. */
@@ -2205,9 +2146,7 @@ export const cardStyles = css`
        (below), so it finally shares a left edge with .hero-entry and
        therefore with the badge that starts it. Narrow cards span the
        panel across both columns for station-name width, which puts its
-       left edge left of the badge entirely — nothing to connect to, and
-       the narrow hero is deliberately left exactly as it was before the
-       connector existed. */
+       left edge left of the badge entirely — nothing to connect to. */
     .hero {
       /* Leading edge, not trailing. A departure row can afford to indent
          its trail out to the badge's right border because the row is a
@@ -2258,8 +2197,7 @@ export const cardStyles = css`
       height: calc(50% + var(--stops-ahead-gap));
     }
     /* Runs from the badge's centre — .line-badge paints over the upper
-       half — down past the grid's row gap to the panel below. Assumes
-       .hero-entry has not wrapped; at this width it is a single line. */
+       half — down across the gap to the panel below. */
     .hero-entry.expanded::after {
       content: "";
       position: absolute;
@@ -2281,7 +2219,7 @@ export const cardStyles = css`
     }
   }
 
-  /* Accessibility primitives — verbatim from the project spec. */
+  /* Focus rings. */
   .tab:focus-visible,
   .alert:focus-visible,
   .dep-row.expandable:focus-visible,

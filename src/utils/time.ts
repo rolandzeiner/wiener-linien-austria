@@ -69,7 +69,7 @@ export function formatClock(serverTime: string | null | undefined): string | nul
 }
 
 // PHP-style date formatter — supports the subset of date() tokens the
-// retro card header chip exposes. Locale-aware weekday / month names
+// station-header strip exposes. Locale-aware weekday / month names
 // route through Intl so a user picking `l` ("Monday" in English /
 // "Montag" in German) gets the right form for their HA language.
 //

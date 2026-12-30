@@ -146,7 +146,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     and the Lovelace JS resources.
     Domain-wide *timers* are booted from the FIRST `async_setup_entry` and
     torn down by the LAST `async_unload_entry` — see `_ensure_domain_timers`
-    and the unload cleanup tuple. Putting the timers here would leak across
+    and `_teardown_domain_state`. Putting the timers here would leak across
     the "remove last entry, add a new one" flow because `async_setup` only
     runs once per HA process.
     """
@@ -198,7 +198,7 @@ def _ensure_domain_timers(hass: HomeAssistant) -> None:
     # silently unloaded until a full HA restart. `_teardown_domain_state`
     # pops the sentinel so the next first-entry boot re-runs this.
     # async_register is idempotent — short-circuits on already-current
-    # resources, skips entirely in yaml-mode Lovelace.
+    # resources; in yaml-mode Lovelace it registers only the static paths.
     if RESOURCES_REGISTERED_KEY not in domain_data:
         domain_data[RESOURCES_REGISTERED_KEY] = True
         hass.async_create_task(
@@ -521,8 +521,8 @@ async def _async_setup_route_entry(
 
     entry.runtime_data = coordinator
     # Explicit keywords, not `**route_device_info(entry)`: DeviceInfo is a
-    # dataclass from HA 2026.11 and the splat only works through a
-    # compatibility layer that is slated for deprecation.
+    # dataclass from HA 2026.11 and the splat goes through a deprecated
+    # compatibility layer that ends with 2027.12.
     dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, entry.entry_id)},
@@ -721,11 +721,9 @@ async def _async_remove_stores(hass: HomeAssistant) -> None:
     """Delete the three `.storage` files once no entry is left to read them.
 
     The stop catalogue, the S-Bahn network and the run-time samples are
-    caches of public timetable data, 3.1 MB together on the live box
-    (2026-11-15, the catalogue alone 3.0 MB). They are kept across unloads
-    and restarts on purpose; before this they also outlived the
-    integration, and the catalogue is read back at any age, so a setup
-    months later would have started from it.
+    caches of public timetable data, about 3 MB together. They are kept
+    across unloads and restarts on purpose, but the catalogue is read back
+    at any age, so they go with the last entry.
     """
     for version, key in (
         (static.STORE_VERSION, static.STORE_KEY),
@@ -769,10 +767,8 @@ async def async_migrate_entry(
             )
             new_data = {**entry.data}
             new_options = {**entry.options}
-            # CONF_LINES may live in either bucket depending on whether
-            # the user set it via initial flow (data) or reconfigure
-            # (options). Update wherever it currently is, leaving the
-            # other bucket alone.
+            # CONF_LINES belongs in data; a copy in options is collapsed
+            # too, since readers merge the two.
             if CONF_LINES in entry.options:
                 new_options[CONF_LINES] = collapsed
             if CONF_LINES in entry.data:
