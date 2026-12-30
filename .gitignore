@@ -175,3 +175,6 @@ custom_components/*/_dev_fixture.py
 
 # Local notes, not published
 core-checklist.md
+
+# Where the test package keeps the Home Assistant config a test writes to.
+tests/testing_config/

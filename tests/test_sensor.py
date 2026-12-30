@@ -7,7 +7,7 @@ from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.wiener_linien_austria.batch import BatchResult
 from custom_components.wiener_linien_austria.const import (
@@ -215,11 +215,11 @@ async def test_device_info_fields(hass: HomeAssistant) -> None:
     sensor = WienerLinienStopSensor(coordinator, entry)
     info = sensor.device_info
     assert info is not None
-    assert info["name"] == "Stephansplatz"
-    assert info["manufacturer"] == "Wiener Linien"
-    assert info["model"] == "Abfahrtsmonitor"
-    assert info["configuration_url"] == "https://www.wienerlinien.at/"
-    assert (DOMAIN, entry.entry_id) in info["identifiers"]
+    assert info.name == "Stephansplatz"
+    assert info.manufacturer == "Wiener Linien"
+    assert info.model == "Abfahrtsmonitor"
+    assert info.configuration_url == "https://www.wienerlinien.at/"
+    assert (DOMAIN, entry.entry_id) in info.identifiers
 
 
 async def test_attributes_carry_attribution_and_identity(hass: HomeAssistant) -> None:

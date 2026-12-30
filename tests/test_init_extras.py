@@ -21,7 +21,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.wiener_linien_austria import (
     _websocket_card_version,
@@ -252,7 +252,7 @@ async def test_migrate_entry_v1_without_lines_just_bumps_version(
 
 async def test_migrate_entry_rejects_future_version(hass: HomeAssistant) -> None:
     """An entry created by a future schema cannot be downgraded."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -444,7 +444,7 @@ async def test_alerts_refresh_timer_swallows_a_failure(
     import logging
     from datetime import timedelta
 
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     from custom_components.wiener_linien_austria.const import ALERTS_REFRESH_SECONDS
 

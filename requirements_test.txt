@@ -1,35 +1,11 @@
-# Test/lint dependencies. PHACC governs the whole test stack; this file
-# declares only what PHACC does NOT pin.
-#
-# THE RULE — never declare anything PHACC pins with `==`. As of 0.13.367
-# that covers pytest, pytest-asyncio, pytest-cov, pytest-timeout, syrupy
-# and freezegun. A floor for any of them has exactly one candidate to
-# resolve against, so it either matches (dead weight) or contradicts it
-# (unresolvable). The three that used to sit here resolved to
-# byte-identical versions once removed — verified against a clean 3.14
-# venv, 2026-09-07. Consequence: pytest, syrupy and freezegun are
-# imported directly by tests/ while arriving purely as transitives.
-#
-# ACCEPTED RISK — if PHACC ever loosened a pin to `>=`, a transitive minor
-# could land unreviewed. Re-add a floor only with a named upstream change.
-#
-# PHACC tracks HA core including betas, so a patch bump can land on a beta
-# and break lint (mypy --strict is the usual casualty) with no runtime
-# fault. Fix with a temporary exact `==` pin carrying its removal
-# condition — never by widening the range.
-#
-# PHACC 0.13.367 wraps HA core 2026.9.4 and needs Python >=3.14; CI
-# tracks 3.14 in lockstep (validate.yml, tests job).
-pytest-homeassistant-custom-component>=0.13.375,<0.14
-# TEMPORARY cap. PHACC 0.13.375 patches habluetooth.util.recover_adapter,
-# which habluetooth 10 removed, so every test errors at setup. PHACC leaves
-# habluetooth unpinned (HA 2026.10.4 itself ships 7.1.2). Remove the cap
-# once a PHACC release works with habluetooth 10.
-habluetooth<10
-
-# Not pinned by PHACC, so ours to govern. Exact by design: the `rev:`
-# values in .pre-commit-config.yaml must equal these or the local gate
-# lints with a different ruleset than CI. Dependabot ignores both hook
-# repos; bump pin and rev in the same commit.
+# pytest-homeassistant, Home Assistant's own test package, governs the test
+# stack: one release per Home Assistant version, pinning that core and its
+# pytest plugins with `==`. Nothing it pins is declared again here. A `>=`
+# floor with no cap, so CI tests against the current stable release. It
+# requires Python >=3.14, so validate.yml's tests job runs on 3.14.
+pytest-homeassistant>=2026.12.4
+# Used by pytest.ini and not brought along by pytest-homeassistant.
+pytest-cov==7.1.0
+pytest-timeout==2.4.0
 mypy==2.5.0
 ruff==0.17.8
