@@ -118,7 +118,7 @@ async def test_register_creates_all_resources_when_absent(
     # `Cache-Control` is invalidated by the next release; the fonts
     # directory has no buster, so a long max-age there would pin a stale
     # subset for a month. Getting this backwards is silent in both
-    # directions — a stale font, or 443 KB re-fetched every dashboard boot.
+    # directions — a stale font, or every bundle re-fetched on every dashboard boot.
     cache_by_url = {cfg.url_path: cfg.cache_headers for cfg in static_args}
     assert cache_by_url == {
         CARD_URL: True,
@@ -259,6 +259,30 @@ async def test_register_warns_when_card_missing(
     assert any("Card JS not found" in rec.message for rec in caplog.records), (
         "expected warning when card JS file is missing"
     )
+
+
+async def test_register_reports_an_install_without_any_card(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """With every bundle gone the log says so once, as an error.
+
+    The fonts are still there and served: they must not count as a card.
+    """
+    register = _stub_static(hass)
+    gone = tuple(
+        module._replace(filename=f"gone-{module.filename}") for module in JSMODULES
+    )
+    with patch(
+        "custom_components.wiener_linien_austria.card_registration.JSMODULES", gone
+    ):
+        await JSModuleRegistration(hass).async_register()
+
+    errors = [rec for rec in caplog.records if rec.levelname == "ERROR"]
+    assert [rec.getMessage().split(" — ")[0] for rec in errors] == [
+        "No Lovelace card bundles found in www/"
+    ]
+    paths = [c.url_path for call in register.await_args_list for c in call.args[0]]
+    assert paths == [FONTS_URL]
 
 
 async def test_register_skips_when_http_unavailable(hass: HomeAssistant) -> None:
@@ -432,25 +456,3 @@ async def test_upsert_falls_back_to_delete_and_recreate(
         for call in lovelace.resources.async_create_item.await_args_list
     ]
     assert f"{CARD_URL}?v={CARD_VERSION}" in recreated
-
-
-async def test_lovelace_read_falls_back_to_the_string_key(
-    hass: HomeAssistant,
-) -> None:
-    """The `LOVELACE_DATA` HassKey is absent on older HA; the shim covers it.
-
-    `homeassistant.components.lovelace.const.LOVELACE_DATA` does not exist
-    at the `hacs.json` floor, so the constructor probes the typed key and
-    falls back to the bare `"lovelace"` string. This test pins the
-    fallback leg — the one an install on the floor actually takes.
-    """
-    lovelace = _build_lovelace([])
-    hass.data["lovelace"] = lovelace
-
-    with patch(
-        "custom_components.wiener_linien_austria.card_registration.LOVELACE_DATA",
-        None,
-    ):
-        reg = JSModuleRegistration(hass)
-
-    assert reg.lovelace is lovelace

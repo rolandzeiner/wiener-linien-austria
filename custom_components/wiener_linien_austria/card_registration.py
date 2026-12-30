@@ -8,8 +8,7 @@ route), registered via a single ``JSModuleRegistration`` instance.
 
 ``resources`` itself is a ``ResourceYAMLCollection |
 ResourceStorageCollection`` union; the type-only import + ``cast``
-below narrow it for storage-only mutation calls without a runtime
-dependency on the typed class existing on every HA version.
+below narrow it for storage-only mutation calls.
 """
 
 from __future__ import annotations
@@ -22,6 +21,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 from homeassistant.components.http import (  # type: ignore[attr-defined,unused-ignore]
     StaticPathConfig,
 )
+from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import HomeAssistant
 from homeassistant.util.hass_dict import HassKey
 
@@ -42,19 +42,8 @@ from .const import (
     ROUTE_CARD_VERSION,
 )
 
-# Older HA installs lacked LOVELACE_DATA — fall back to the bare-string
-# lookup. Compound ignore covers `attr-defined` (older HA) and
-# `unused-ignore` (newer HA where the symbol IS exported).
-try:
-    from homeassistant.components.lovelace.const import (  # type: ignore[attr-defined,unused-ignore]
-        LOVELACE_DATA,
-    )
-except ImportError:  # pragma: no cover — fallback for HA before LOVELACE_DATA shipped
-    LOVELACE_DATA = None  # type: ignore[assignment,unused-ignore]
-
 # Type-only import — `ResourceStorageCollection` is referenced in the
-# `cast()` string literal, never at runtime, so older HA installs
-# without this submodule layout still load this file.
+# `cast()` string literal, never at runtime.
 if TYPE_CHECKING:
     from homeassistant.components.lovelace.resources import (
         ResourceStorageCollection,
@@ -94,12 +83,7 @@ class JSModuleRegistration:
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the registrar."""
         self.hass = hass
-        # Prefer the typed HassKey — the bare string lookup is what HA
-        # core can rename without notice.
-        if LOVELACE_DATA is not None:
-            self.lovelace = self.hass.data.get(LOVELACE_DATA)
-        else:
-            self.lovelace = self.hass.data.get("lovelace")
+        self.lovelace = self.hass.data.get(LOVELACE_DATA)
 
     async def async_register(self) -> None:
         """Register frontend resources."""
@@ -146,8 +130,7 @@ class JSModuleRegistration:
             # `?v={version}` (see `_async_upsert_resource`) and the version
             # comes from manifest.json — so a release changes the URL and the
             # long max-age never has to be invalidated. Without it all four
-            # bundles (~574 KB raw, 2026-09-14) are re-fetched on every
-            # dashboard boot.
+            # bundles are re-fetched on every dashboard boot.
             #
             # The cost is local: dev-push rsyncs a rebuilt bundle to the same
             # URL with the same `?v=`, so card iteration now needs a hard
@@ -165,20 +148,20 @@ class JSModuleRegistration:
         # to invalidate it short of a manual cache wipe. Versioned asset gets
         # the long cache; unversioned one does not.
         fonts_dir = Path(__file__).parent / "www" / FONTS_DIRNAME
-        if fonts_dir.is_dir():
-            configs.append(StaticPathConfig(FONTS_URL, str(fonts_dir), False))
         if not configs:
             # No card JS at all on disk — the integration's user-visible
             # surface (all four Lovelace cards) is broken.
             # Promote from the per-file warning to a single error so the
             # condition is loud in the integration log instead of silent.
-            if JSMODULES:
-                _LOGGER.error(
-                    "No Lovelace card bundles found in www/ — expected: %s. "
-                    "The integration will load but cards won't render. "
-                    "Reinstall via HACS or rebuild from source.",
-                    [filename for _, _, filename in JSMODULES],
-                )
+            _LOGGER.error(
+                "No Lovelace card bundles found in www/ — expected: %s. "
+                "The integration will load but cards won't render. "
+                "Reinstall via HACS or rebuild from source.",
+                [filename for _, _, filename in JSMODULES],
+            )
+        if fonts_dir.is_dir():
+            configs.append(StaticPathConfig(FONTS_URL, str(fonts_dir), False))
+        if not configs:
             return
         try:
             await self.hass.http.async_register_static_paths(configs)
