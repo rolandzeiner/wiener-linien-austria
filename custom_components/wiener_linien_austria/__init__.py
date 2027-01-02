@@ -163,6 +163,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     async_setup_services(hass)
 
     registration = JSModuleRegistration(hass)
+    # Right away: HA's web server answers before the started event, and the
+    # resource of the last run already sends every dashboard to the bundle.
+    await registration.async_register_paths()
 
     async def _register_frontend(_event: Event | None = None) -> None:
         await registration.async_register()
@@ -198,7 +201,8 @@ def _ensure_domain_timers(hass: HomeAssistant) -> None:
     # silently unloaded until a full HA restart. `_teardown_domain_state`
     # pops the sentinel so the next first-entry boot re-runs this.
     # async_register is idempotent — short-circuits on already-current
-    # resources; in yaml-mode Lovelace it registers only the static paths.
+    # resources, and does nothing in yaml-mode Lovelace. The static paths stay
+    # up for the HA process, so they need no second registration.
     if RESOURCES_REGISTERED_KEY not in domain_data:
         domain_data[RESOURCES_REGISTERED_KEY] = True
         hass.async_create_task(

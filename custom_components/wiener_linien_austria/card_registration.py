@@ -87,14 +87,6 @@ class JSModuleRegistration:
 
     async def async_register(self) -> None:
         """Register frontend resources."""
-        # `http` is a soft dependency via manifest `after_dependencies`, so
-        # it may not be loaded in the pytest env (pytest-homeassistant does
-        # not bootstrap `http` automatically). Skip instead of crashing when
-        # absent — production installs always have it loaded.
-        if getattr(self.hass, "http", None) is None:
-            _LOGGER.debug("http component not available; skipping card registration")
-            return
-        await self._async_register_paths()
         if self.lovelace is not None and self._is_storage_mode():
             await self._async_load_resources()
             await self._async_register_modules()
@@ -116,8 +108,19 @@ class JSModuleRegistration:
             for attr in ("resource_mode", "mode")
         )
 
-    async def _async_register_paths(self) -> None:
-        """Register the static HTTP paths that serve every card JS file."""
+    async def async_register_paths(self) -> None:
+        """Register the static HTTP paths that serve every card JS file.
+
+        Called from `async_setup`, never from the started event: a page asks
+        for the bundle once, and a 404 leaves the card out until a reload.
+        """
+        # `http` is a soft dependency via manifest `after_dependencies`, so
+        # it may not be loaded in the pytest env (pytest-homeassistant does
+        # not bootstrap `http` automatically). Skip instead of crashing when
+        # absent — production installs always have it loaded.
+        if getattr(self.hass, "http", None) is None:
+            _LOGGER.debug("http component not available; not serving the card")
+            return
         configs: list[StaticPathConfig] = []
         for url, _version, filename in JSMODULES:
             card_path = Path(__file__).parent / "www" / filename

@@ -14,14 +14,17 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import sys
+from http import HTTPStatus
 from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.components.lovelace.resources import ResourceStorageCollection
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.wiener_linien_austria import card_registration
 from custom_components.wiener_linien_austria.card_registration import (
@@ -32,6 +35,7 @@ from custom_components.wiener_linien_austria.card_registration import (
 from custom_components.wiener_linien_austria.const import (
     CARD_URL,
     CARD_VERSION,
+    DOMAIN,
     FLAP_CARD_URL,
     FLAP_CARD_VERSION,
     FONTS_URL,
@@ -95,6 +99,7 @@ async def test_register_creates_all_resources_when_absent(
     hass.data["lovelace"] = lovelace
 
     reg = JSModuleRegistration(hass)
+    await reg.async_register_paths()
     await reg.async_register()
 
     static.assert_awaited_once()
@@ -254,7 +259,7 @@ async def test_register_warns_when_card_missing(
         caplog.clear()
         with caplog.at_level("WARNING"):
             reg = JSModuleRegistration(hass)
-            await reg.async_register()
+            await reg.async_register_paths()
 
     assert any("Card JS not found" in rec.message for rec in caplog.records), (
         "expected warning when card JS file is missing"
@@ -275,7 +280,7 @@ async def test_register_reports_an_install_without_any_card(
     with patch(
         "custom_components.wiener_linien_austria.card_registration.JSMODULES", gone
     ):
-        await JSModuleRegistration(hass).async_register()
+        await JSModuleRegistration(hass).async_register_paths()
 
     errors = [rec for rec in caplog.records if rec.levelname == "ERROR"]
     assert [rec.getMessage().split(" — ")[0] for rec in errors] == [
@@ -289,7 +294,7 @@ async def test_register_skips_when_http_unavailable(hass: HomeAssistant) -> None
     """Pytest env without `http` component must not crash registration."""
     reg = JSModuleRegistration(hass)
     # Directly calling async_register without a stubbed http should
-    # short-circuit before _async_register_paths runs.
+    # short-circuit before async_register_paths runs.
     await reg.async_register()  # no exception = pass
 
 
@@ -456,3 +461,21 @@ async def test_upsert_falls_back_to_delete_and_recreate(
         for call in lovelace.resources.async_create_item.await_args_list
     ]
     assert f"{CARD_URL}?v={CARD_VERSION}" in recreated
+
+
+async def test_the_bundle_is_served_while_ha_is_starting(
+    hass: HomeAssistant, hass_client_no_auth: ClientSessionGenerator
+) -> None:
+    """HA's web server answers before the started event, so the path must too.
+
+    The resource of the last run already sends every dashboard to the bundle,
+    and a page asks for it once: a 404 leaves the card out until a reload.
+    """
+    hass.set_state(CoreState.starting)
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, DOMAIN, {})
+    client = await hass_client_no_auth()
+
+    response = await client.get(CARD_URL)
+
+    assert response.status == HTTPStatus.OK
