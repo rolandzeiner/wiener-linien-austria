@@ -84,6 +84,7 @@ from custom_components.wiener_linien_austria.static import (
 )
 
 from .conftest import (
+    NO_CONNECTION_BODY,
     ROUTE_DATA,
     ROUTE_FETCH,
     ROUTE_NOW,
@@ -277,10 +278,11 @@ async def test_realtime_delay_turns_risk_sensor_on(
     assert risk.attributes["risk"] == "at_risk"
 
 
+@pytest.mark.parametrize("body", [{"trips": None}, NO_CONNECTION_BODY])
 async def test_no_connection_is_not_an_outage(
-    hass: HomeAssistant, frozen: FrozenDateTimeFactory
+    hass: HomeAssistant, frozen: FrozenDateTimeFactory, body: dict[str, Any]
 ) -> None:
-    with patch(ROUTE_FETCH, new_callable=AsyncMock, return_value={"trips": None}):
+    with patch(ROUTE_FETCH, new_callable=AsyncMock, return_value=body):
         entry = route_entry()
         await async_setup_entry_and_wait(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
@@ -792,12 +794,16 @@ async def test_plan_trip_at_a_given_time(
     assert params["itdDate"] == "20260914"
 
 
+@pytest.mark.parametrize("body", [{"trips": None}, NO_CONNECTION_BODY])
 async def test_plan_trip_no_connection_is_an_empty_answer(
-    hass: HomeAssistant, frozen: FrozenDateTimeFactory, fetch: AsyncMock
+    hass: HomeAssistant,
+    frozen: FrozenDateTimeFactory,
+    fetch: AsyncMock,
+    body: dict[str, Any],
 ) -> None:
     entry = route_entry()
     await async_setup_entry_and_wait(hass, entry)
-    fetch.return_value = {"trips": None}
+    fetch.return_value = body
     response = await hass.services.async_call(
         DOMAIN,
         "plan_trip",

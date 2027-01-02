@@ -198,6 +198,22 @@ def make_v1_entry(
 ROUTE_FETCH = (
     "custom_components.wiener_linien_austria.route_coordinator.async_fetch_trip_body"
 )
+
+# What the trip planner answers when nothing runs at the asked time: code
+# -4000 and no trips (live, 2027-01-02, a bus without weekend service).
+NO_CONNECTION_BODY: dict[str, Any] = {
+    "itdMessageList": [
+        {
+            "message": [
+                {"name": "code", "value": "-4000"},
+                {"name": "error", "value": "itp"},
+                {"name": "type", "value": "warning"},
+                {"name": "module", "value": "BROKER"},
+            ]
+        }
+    ],
+    "trips": None,
+}
 # 07:50 in Vienna on the capture day — every captured trip is still ahead.
 ROUTE_NOW = "2026-09-14 05:50:00+00:00"
 

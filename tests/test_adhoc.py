@@ -23,6 +23,7 @@ from custom_components.wiener_linien_austria.routing import RouteOptions, Routin
 from custom_components.wiener_linien_austria.websocket import STOPS_CACHE_KEY
 
 from .conftest import (
+    NO_CONNECTION_BODY,
     ROUTE_NOW,
     async_setup_entry_and_wait,
     route_entry,
@@ -607,6 +608,25 @@ async def test_plan_refused_query_is_not_an_outage(
     # Its own code, so the card stops retrying what can't succeed.
     assert response["error"]["code"] == "invalid_query"
     assert response["error"]["translation_key"] == key
+
+
+async def test_plan_without_a_connection_is_an_answer(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+    fetch: AsyncMock,
+) -> None:
+    client = await _connect(hass, hass_ws_client, freezer)
+    fetch.return_value = NO_CONNECTION_BODY
+    before = fetch.await_count
+    for _ in range(2):
+        response = await _plan(
+            client, origin=STEPHANSPLATZ, destination=SCHWARZENBERGPLATZ
+        )
+        assert response["success"], response
+        assert response["result"]["trips"] == []
+    # Cached like any other answer: the second one asked nobody.
+    assert fetch.await_count == before + 1
 
 
 async def test_last_unload_drops_the_stop_list(

@@ -21,7 +21,7 @@ import "./route-editor.js";
 import { ROUTE_CARD_VERSION } from "./const.js";
 import { pickerText } from "./localize/localize.js";
 import type { HomeAssistant, RouteAccessStepAttr, RouteLegAttr, RouteTripAttr } from "./types.js";
-import { ADHOC_DEBOUNCE_MS, ADHOC_REFRESH_MS } from "./utils/route.js";
+import { ADHOC_DEBOUNCE_MS, ADHOC_NO_TRIPS_REFRESH_MS, ADHOC_REFRESH_MS } from "./utils/route.js";
 
 const TAG = "wiener-linien-austria-route-card";
 const ENTITY = "sensor.westbahnhof_praterstern_naechste_verbindung";
@@ -1304,6 +1304,22 @@ describe("ad-hoc mode", () => {
     failing = false;
     await settle(el, 60_000);
     expect(text(el)).toContain("Abfahrt in");
+  });
+
+  it("says so when nothing runs at this time, and asks again in ten minutes", async () => {
+    remember(WESTBAHNHOF, PRATERSTERN);
+    const { h, callWS } = adhocHass(async () => ({ ...PLAN, trips: [] }));
+    const el = await mount(h, {});
+    await settle(el);
+    expect(text(el)).toContain("Keine Verbindung gefunden");
+    expect(text(el)).toContain("Der Routenplaner findet für diese Zeit nichts.");
+    expect(text(el)).not.toContain("Routenplaner nicht erreichbar");
+
+    const asked = planCalls(callWS).length;
+    await settle(el, ADHOC_NO_TRIPS_REFRESH_MS - 1_000);
+    expect(planCalls(callWS)).toHaveLength(asked);
+    await settle(el, 1_000);
+    expect(planCalls(callWS)).toHaveLength(asked + 1);
   });
 
   it("recovers when the integration loads after the card asked", async () => {

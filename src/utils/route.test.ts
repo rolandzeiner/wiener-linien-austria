@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { HomeAssistant, RouteTripAttr } from "../types.js";
 import {
   accessIcon,
+  ADHOC_NO_TRIPS_REFRESH_MS,
   ADHOC_REFRESH_MS,
   ADHOC_ROLLOVER_FLOOR_MS,
   ADHOC_ROLLOVER_SPREAD_MS,
@@ -266,6 +267,18 @@ describe("ad-hoc timing", () => {
     );
     // retry_after without stale is ignored.
     expect(adhocPlanRefreshDelay({ trips, retry_after: 900 }, NOW)).toBe(ADHOC_REFRESH_MS);
+  });
+
+  it("asks again much later when the planner found nothing", () => {
+    expect(adhocPlanRefreshDelay({ trips: [] }, NOW)).toBe(ADHOC_NO_TRIPS_REFRESH_MS);
+    // Connections that have all left are another matter: more may follow.
+    const left = [departing("2026-09-14T07:40:00+02:00")];
+    expect(adhocPlanRefreshDelay({ trips: left }, NOW)).toBe(ADHOC_REFRESH_MS);
+    // So is an older plan handed out for the budget, emptied as its
+    // connections left: the fresh one is due when a token is back.
+    expect(adhocPlanRefreshDelay({ trips: [], stale: true, retry_after: 30 }, NOW)).toBe(
+      ADHOC_REFRESH_MS,
+    );
   });
 
   it("retries only what can succeed on its own", () => {

@@ -448,7 +448,7 @@
     "adhoc_pick_detail": "Die nächsten Verbindungen erscheinen, sobald beides gewählt ist.",
     "adhoc_loading": "Suche Verbindungen …",
     "adhoc_no_trips": "Keine Verbindung gefunden",
-    "adhoc_no_trips_detail": "Probier eine andere Haltestelle oder versuch es später nochmal.",
+    "adhoc_no_trips_detail": "Der Routenplaner findet für diese Zeit nichts. Wähle eine andere Zeit oder Haltestelle.",
     "adhoc_stale": "Gerade zu viele Verbindungsabfragen, darum ein etwas älterer Stand.",
     "adhoc_stale_short": "Etwas älterer Stand",
     "adhoc_stale_short_at": "Älterer Stand von {time}",

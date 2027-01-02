@@ -32,7 +32,7 @@ from custom_components.wiener_linien_austria.routing import (
     within_window,
 )
 
-from .conftest import make_response_cm
+from .conftest import NO_CONNECTION_BODY, make_response_cm
 
 FIXTURES = Path(__file__).parent / "fixtures"
 VIENNA = ZoneInfo("Europe/Vienna")
@@ -202,6 +202,22 @@ def test_unknown_and_outside_timetable_codes() -> None:
         parse_trip_body(body, VIENNA)
     assert err.value.translation_key == "route_upstream_error"
     assert err.value.placeholders == {"code": "-9999", "value": "odd"}
+
+
+def test_no_connection_code_is_an_answer() -> None:
+    """Nothing runs at that time: the planner says so with -4000, no trips.
+
+    Read as an outage, it had the card say the planner was unreachable.
+    """
+    with pytest.raises(RoutingError) as err:
+        parse_trip_body(NO_CONNECTION_BODY, VIENNA)
+    assert err.value.translation_key == "route_no_connection"
+
+    # On a stop the same number means something else, so it stays an error.
+    body = {"origin": _message(-4000, "odd"), "trips": None}
+    with pytest.raises(RoutingError) as err:
+        parse_trip_body(body, VIENNA)
+    assert err.value.translation_key == "route_upstream_error"
 
 
 def test_informational_codes_and_missing_trips() -> None:

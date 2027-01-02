@@ -516,12 +516,22 @@ export function adhocRefreshDelay(
  *  this still picks up a timetable change or a disruption within minutes. */
 export const ADHOC_PLANNED_REFRESH_MS = 10 * 60_000;
 
+/** Refresh cadence after the planner found nothing. It looks about a day
+ *  ahead, so an empty answer, say for a bus without weekend service, often
+ *  stays empty for hours. */
+export const ADHOC_NO_TRIPS_REFRESH_MS = 10 * 60_000;
+
 /** When to refresh after a plan arrived. A stale plan means the request
- *  budget is spent, so asking before `retry_after` would only get it again. */
+ *  budget is spent, so asking before `retry_after` would only get it again.
+ *  It can also be empty because its connections have left since, which says
+ *  nothing about the next ones. */
 export function adhocPlanRefreshDelay(plan: RouteAttrs, nowMs: number): number {
+  const trips = plan.trips ?? [];
   const base = plan.planned_for
     ? ADHOC_PLANNED_REFRESH_MS
-    : adhocRefreshDelay(plan.trips ?? [], nowMs);
+    : trips.length === 0 && !plan.stale
+      ? ADHOC_NO_TRIPS_REFRESH_MS
+      : adhocRefreshDelay(trips, nowMs);
   const retryAfter = plan.stale ? Number(plan.retry_after) : NaN;
   return Number.isFinite(retryAfter) && retryAfter > 0 ? Math.max(base, retryAfter * 1000) : base;
 }

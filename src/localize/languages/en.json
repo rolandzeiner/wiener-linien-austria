@@ -448,7 +448,7 @@
     "adhoc_pick_detail": "The next connections show up once both are set.",
     "adhoc_loading": "Finding connections …",
     "adhoc_no_trips": "No connection found",
-    "adhoc_no_trips_detail": "Try another stop, or try again later.",
+    "adhoc_no_trips_detail": "The trip planner finds nothing for this time. Pick another time or stop.",
     "adhoc_stale": "Too many route requests right now, so this is a slightly older plan.",
     "adhoc_stale_short": "A slightly older plan",
     "adhoc_stale_short_at": "Older plan from {time}",

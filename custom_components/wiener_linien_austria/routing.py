@@ -121,6 +121,11 @@ _STEP_FREE_PARAMS: Final = (
 ERR_STOP_INVALID: Final = -2000
 ERR_TOO_CLOSE: Final = -4007
 ERR_OUTSIDE_TIMETABLE: Final = -4001
+# "Keine Verbindung zur angegebenen Uhrzeit gefunden" in Mentz's code list
+# (EFA9 Errorcodes, trip verification). An answer, not a fault: a bus without
+# weekend service gets it all Saturday. Only on the trip itself; the same
+# number on a stop means the stop couldn't be resolved.
+ERR_NO_CONNECTION: Final = -4000
 
 # Answers about the stops themselves. Asking again can't change them: the
 # setup dialog shows them as form errors, the route card stops retrying.
@@ -585,6 +590,8 @@ def _raise_for_messages(body: Mapping[str, Any]) -> None:
             raise RoutingError("route_too_close")
         if code == ERR_OUTSIDE_TIMETABLE:
             raise RoutingError("route_outside_timetable")
+        if code == ERR_NO_CONNECTION and usage == "trip":
+            raise RoutingError("route_no_connection")
         raise RoutingError("route_upstream_error", {"code": str(code), "value": text})
 
 
